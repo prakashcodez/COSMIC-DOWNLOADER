@@ -1,5 +1,4 @@
 import {
-  Desktop,
   Gear,
   Moon,
   Planet,
@@ -7,7 +6,7 @@ import {
   Wrench,
 } from "@phosphor-icons/react";
 import type { EngineDiscoveryReport } from "../../types/mediaCore";
-import type { ThemePreference } from "../../lib/theme";
+import type { ResolvedTheme } from "../../lib/theme";
 
 export type AppRoute =
   | "home"
@@ -20,8 +19,8 @@ export type AppRoute =
 interface TopBarProps {
   activeRoute: AppRoute;
   onNavigate: (route: AppRoute) => void;
-  themePref: ThemePreference;
-  onChangeTheme: (pref: ThemePreference) => void;
+  theme: ResolvedTheme;
+  onToggleTheme: () => void;
   discovery: EngineDiscoveryReport | null;
   showDiagnosticsButton: boolean;
 }
@@ -29,8 +28,8 @@ interface TopBarProps {
 export function TopBar({
   activeRoute,
   onNavigate,
-  themePref,
-  onChangeTheme,
+  theme,
+  onToggleTheme,
   discovery,
   showDiagnosticsButton,
 }: TopBarProps) {
@@ -70,7 +69,6 @@ export function TopBar({
         </div>
         <div className="brand-text">
           <span className="brand-name">Cosmic Downloader</span>
-          <span className="brand-edition">Preview</span>
         </div>
       </div>
 
@@ -83,54 +81,26 @@ export function TopBar({
           <span>{statusLabel}</span>
         </div>
 
-        <div
-          className="theme-segment"
-          role="group"
-          aria-label="Theme preference"
+        {/* Smooth animated Light / Dark Toggle Switch */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={theme === "dark"}
+          aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+          title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+          className={`theme-toggle-pill ${
+            theme === "dark" ? "is-dark" : "is-light"
+          }`}
+          onClick={onToggleTheme}
         >
-          <button
-            type="button"
-            className={`theme-segment-btn ${
-              themePref === "light" ? "is-active" : ""
-            }`}
-            onClick={() => onChangeTheme("light")}
-            aria-pressed={themePref === "light"}
-            aria-label="Light theme"
-            title="Light theme"
-          >
-            <Sun size={14} weight={themePref === "light" ? "fill" : "regular"} />
-            <span>Light</span>
-          </button>
-          <button
-            type="button"
-            className={`theme-segment-btn ${
-              themePref === "dark" ? "is-active" : ""
-            }`}
-            onClick={() => onChangeTheme("dark")}
-            aria-pressed={themePref === "dark"}
-            aria-label="Dark theme"
-            title="Dark theme"
-          >
-            <Moon size={14} weight={themePref === "dark" ? "fill" : "regular"} />
-            <span>Dark</span>
-          </button>
-          <button
-            type="button"
-            className={`theme-segment-btn ${
-              themePref === "system" ? "is-active" : ""
-            }`}
-            onClick={() => onChangeTheme("system")}
-            aria-pressed={themePref === "system"}
-            aria-label="Follow system theme"
-            title="Follow Windows system theme"
-          >
-            <Desktop
-              size={14}
-              weight={themePref === "system" ? "fill" : "regular"}
-            />
-            <span>System</span>
-          </button>
-        </div>
+          <span className="theme-toggle-thumb" aria-hidden="true" />
+          <span className="theme-toggle-slot slot-sun" aria-hidden="true">
+            <Sun size={15} weight={theme === "light" ? "fill" : "regular"} />
+          </span>
+          <span className="theme-toggle-slot slot-moon" aria-hidden="true">
+            <Moon size={15} weight={theme === "dark" ? "fill" : "regular"} />
+          </span>
+        </button>
 
         {showDiagnosticsButton && (
           <button

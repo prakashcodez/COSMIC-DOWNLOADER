@@ -16,7 +16,6 @@ import {
   loadThemePreference,
   saveThemePreference,
   type ResolvedTheme,
-  type ThemePreference,
 } from "./lib/theme";
 import type { EngineDiscoveryReport } from "./types/mediaCore";
 
@@ -29,8 +28,7 @@ function getInitialRoute(): AppRoute {
 
 export default function App() {
   const [activeRoute, setActiveRoute] = useState<AppRoute>(getInitialRoute);
-  const [themePref, setThemePref] = useState<ThemePreference>(loadThemePreference);
-  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
+  const [theme, setTheme] = useState<ResolvedTheme>(() =>
     applyThemeToDocument(loadThemePreference())
   );
   const [discovery, setDiscovery] = useState<EngineDiscoveryReport | null>(null);
@@ -47,14 +45,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    setResolvedTheme(applyThemeToDocument(themePref));
-    if (themePref !== "system") return;
-
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const listener = () => setResolvedTheme(applyThemeToDocument("system"));
-    media.addEventListener("change", listener);
-    return () => media.removeEventListener("change", listener);
-  }, [themePref]);
+    applyThemeToDocument(theme);
+  }, [theme]);
 
   useEffect(() => {
     refreshDiscovery();
@@ -70,10 +62,13 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [refreshDiscovery]);
 
-  function handleChangeTheme(pref: ThemePreference) {
-    setThemePref(pref);
-    saveThemePreference(pref);
-    setResolvedTheme(applyThemeToDocument(pref));
+  function handleToggleTheme() {
+    setTheme((prev) => {
+      const next: ResolvedTheme = prev === "dark" ? "light" : "dark";
+      saveThemePreference(next);
+      applyThemeToDocument(next);
+      return next;
+    });
   }
 
   function renderMainContent() {
@@ -81,9 +76,10 @@ export default function App() {
       case "home":
         return (
           <HomePage
-            resolvedTheme={resolvedTheme}
+            resolvedTheme={theme}
             discovery={discovery}
             onRefreshDiscovery={refreshDiscovery}
+            onNavigate={setActiveRoute}
           />
         );
       case "explore":
@@ -144,8 +140,8 @@ export default function App() {
       <TopBar
         activeRoute={activeRoute}
         onNavigate={setActiveRoute}
-        themePref={themePref}
-        onChangeTheme={handleChangeTheme}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
         discovery={discovery}
         showDiagnosticsButton={diagEnabled}
       />

@@ -7,18 +7,14 @@
     <script>
       (function () {
         try {
-          var saved = localStorage.getItem("cosmic_downloader_theme") || "system";
-          var pref =
-            saved === "light" || saved === "dark" || saved === "system"
-              ? saved
-              : "system";
+          var saved = localStorage.getItem("cosmic_downloader_theme");
           var resolved =
-            pref === "system"
-              ? window.matchMedia("(prefers-color-scheme: dark)").matches
-                ? "dark"
-                : "light"
-              : pref;
-          document.documentElement.setAttribute("data-theme-pref", pref);
+            saved === "light" || saved === "dark"
+              ? saved
+              : window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+          document.documentElement.setAttribute("data-theme-pref", resolved);
           document.documentElement.setAttribute("data-resolved-theme", resolved);
         } catch (e) {}
       })();

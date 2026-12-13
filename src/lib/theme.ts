@@ -1,31 +1,15 @@
-export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
 const STORAGE_KEY = "cosmic_downloader_theme";
 
-export function loadThemePreference(): ThemePreference {
+export function loadThemePreference(): ResolvedTheme {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw === "light" || raw === "dark" || raw === "system") {
+    if (raw === "light" || raw === "dark") {
       return raw;
     }
   } catch {
     // Ignore storage access failures
-  }
-  return "system";
-}
-
-export function saveThemePreference(pref: ThemePreference): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, pref);
-  } catch {
-    // Ignore storage access failures
-  }
-}
-
-export function resolveTheme(pref: ThemePreference): ResolvedTheme {
-  if (pref === "light" || pref === "dark") {
-    return pref;
   }
   if (
     typeof window !== "undefined" &&
@@ -36,9 +20,16 @@ export function resolveTheme(pref: ThemePreference): ResolvedTheme {
   return "light";
 }
 
-export function applyThemeToDocument(pref: ThemePreference): ResolvedTheme {
-  const resolved = resolveTheme(pref);
-  document.documentElement.setAttribute("data-theme-pref", pref);
-  document.documentElement.setAttribute("data-resolved-theme", resolved);
-  return resolved;
+export function saveThemePreference(theme: ResolvedTheme): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, theme);
+  } catch {
+    // Ignore storage access failures
+  }
+}
+
+export function applyThemeToDocument(theme: ResolvedTheme): ResolvedTheme {
+  document.documentElement.setAttribute("data-theme-pref", theme);
+  document.documentElement.setAttribute("data-resolved-theme", theme);
+  return theme;
 }

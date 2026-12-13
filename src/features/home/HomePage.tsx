@@ -1,20 +1,26 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
+  ArrowRight,
   CheckCircle,
   ClipboardText,
+  ClockCounterClockwise,
   DownloadSimple,
   FilmStrip,
   FolderOpen,
+  Lightning,
   LinkSimple,
   MagnifyingGlass,
-  Sparkle,
+  MusicNotes,
+  ShieldCheck,
   Warning,
   X,
 } from "@phosphor-icons/react";
-import heroDark from "../../assets/hero-astronaut-dark.png";
-import heroLight from "../../assets/hero-astronaut-light.png";
+import heroDark from "../../assets/hero-astronaut-dark.jpg";
+import heroLight from "../../assets/hero-astronaut-light.jpg";
+import { PlatformCards } from "../../components/PlatformCards";
+import type { AppRoute } from "../../components/layout/TopBar";
 import type { ResolvedTheme } from "../../lib/theme";
 import type {
   CompletedFile,
@@ -22,6 +28,7 @@ import type {
   DownloadRequest,
   EngineDiscoveryReport,
   EngineError,
+  FormatOption,
   MediaInfo,
   StorageReport,
 } from "../../types/mediaCore";
@@ -103,26 +110,38 @@ function saveRecentFiles(items: CompletedFile[]): void {
   }
 }
 
+interface QualityButtonOption {
+  key: string;
+  label: string;
+  formatId: string | null;
+  sizeBytes: number | null;
+}
+
+type AudioModeChoice = "video_audio" | "video_only" | "audio_only";
+
 interface HomePageProps {
   resolvedTheme: ResolvedTheme;
   discovery: EngineDiscoveryReport | null;
   onRefreshDiscovery: () => void;
+  onNavigate: (route: AppRoute) => void;
 }
 
 export function HomePage({
   resolvedTheme,
   discovery,
   onRefreshDiscovery,
+  onNavigate,
 }: HomePageProps) {
   const tauriAvailable = isTauriRuntime();
+  const urlInputRef = useRef<HTMLInputElement | null>(null);
   const [urlInput, setUrlInput] = useState("");
   const [outputDir, setOutputDir] = useState("");
   const [inspecting, setInspecting] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [mediaInfo, setMediaInfo] = useState<MediaInfo | null>(null);
-  const [downloadMode, setDownloadMode] = useState<"video" | "audio">("video");
-  const [selectedFormatId, setSelectedFormatId] = useState("");
+  const [audioMode, setAudioMode] = useState<AudioModeChoice>("video_audio");
+  const [selectedQualityKey, setSelectedQualityKey] = useState<string>("best");
   const [audioFormat, setAudioFormat] = useState<"mp3" | "m4a" | "opus" | "flac">("mp3");
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
   const [completed, setCompleted] = useState<CompletedFile | null>(null);
@@ -154,11 +173,6 @@ export function HomePage({
     };
   }, [tauriAvailable]);
 
-  const videoFormats = useMemo(() => {
-    if (!mediaInfo) return [];
-    return mediaInfo.formats.filter((f) => f.kind !== "audio_only");
-  }, [mediaInfo]);
-
   const supportsAudioExtraction = useMemo(() => {
     if (!mediaInfo || !discovery) return false;
     const eng = discovery.engines.find((e) => e.engineId === mediaInfo.engineId);
@@ -168,15 +182,76 @@ export function HomePage({
     return Boolean(eng?.supportsAudioExtraction && ffmpegReady);
   }, [mediaInfo, discovery]);
 
+  // Group real formats into clean, non-redundant quality buttons (never hardcoded!).
+  const qualityButtons = useMemo<QualityButtonOption[]>(() => {
+    if (!mediaInfo) return [];
+    const candidates = mediaInfo.formats.filter((f: FormatOption) => {
+      if (audioMode === "video_only") return f.kind === "video_only" || f.kind === "video+audio";
+      return f.kind === "video+audio" || f.kind === "video_only";
+    });
+
+    const byHeight = new Map<number, FormatOption>();
+    for (const fmt of candidates) {
+      if (!fmt.height) continue;
+      const existing = byHeight.get(fmt.height);
+      if (!existing) {
+        byHeight.set(fmt.height, fmt);
+        continue;
+      }
+      // Prefer video+audio or mp4 over webm when both share the same height
+      const fmtScore = (fmt.kind === "video+audio" ? 2 : 0) + (fmt.ext === "mp4" ? 1 : 0);
+      const exScore =
+        (existing.kind === "video+audio" ? 2 : 0) + (existing.ext === "mp4" ? 1 : 0);
+      if (fmtScore > exScore) {
+        byHeight.set(fmt.height, fmt);
+      }
+    }
+
+    const sortedHeights = Array.from(byHeight.entries()).sort((a, b) => b[0] - a[0]);
+    const buttons: QualityButtonOption[] = [
+      {
+        key: "best",
+        label: "Best",
+        formatId: null,
+        sizeBytes: null,
+      },
+    ];
+
+    for (const [height, fmt] of sortedHeights) {
+      const label =
+        height >= 2160
+          ? "4K (2160p)"
+          : height >= 1440
+          ? "1440p"
+          : `${height}p`;
+      buttons.push({
+        key: String(height),
+        label,
+        formatId: fmt.formatId,
+        sizeBytes: fmt.filesizeBytes,
+      });
+    }
+
+    return buttons;
+  }, [mediaInfo, audioMode]);
+
   async function handlePasteClipboard() {
     try {
       const text = await navigator.clipboard.readText();
       if (text.trim()) {
         setUrlInput(text.trim());
+        setError(null);
       }
     } catch {
-      // Clipboard API may require focus/permission in browser preview
+      urlInputRef.current?.focus();
     }
+  }
+
+  function handleSelectPlatform(hintUrl: string) {
+    if (hintUrl && !urlInput.trim()) {
+      setUrlInput(hintUrl);
+    }
+    urlInputRef.current?.focus();
   }
 
   async function handleAnalyze(e: React.FormEvent) {
@@ -203,12 +278,8 @@ export function HomePage({
     try {
       const info = await invoke<MediaInfo>("inspect_url", { url: urlInput });
       setMediaInfo(info);
-      setDownloadMode(info.kind === "audio" ? "audio" : "video");
-      const firstVideo =
-        info.formats.find((f) => f.kind === "video+audio") ??
-        info.formats.find((f) => f.kind === "video_only") ??
-        info.formats[0];
-      setSelectedFormatId(firstVideo ? firstVideo.formatId : "");
+      setAudioMode(info.kind === "audio" ? "audio_only" : "video_audio");
+      setSelectedQualityKey("best");
     } catch (err) {
       setError(parseInvokeError(err));
     } finally {
@@ -250,15 +321,18 @@ export function HomePage({
       message: "Starting engine process...",
     });
 
+    const chosenQuality = qualityButtons.find((q) => q.key === selectedQualityKey);
+    const chosenFormatId =
+      audioMode === "audio_only" ? null : chosenQuality?.formatId ?? null;
+
     const request: DownloadRequest = {
       jobId,
       engineId: mediaInfo.engineId,
       sourceUrl: mediaInfo.sourceUrl,
       outputDir,
-      formatId:
-        downloadMode === "audio" ? null : selectedFormatId || null,
-      extractAudioOnly: downloadMode === "audio",
-      audioFormat: downloadMode === "audio" ? audioFormat : null,
+      formatId: chosenFormatId,
+      extractAudioOnly: audioMode === "audio_only",
+      audioFormat: audioMode === "audio_only" ? audioFormat : null,
       includeThumbnail: true,
       includeSubtitles: false,
       playlistItems: null,
@@ -300,8 +374,6 @@ export function HomePage({
     }
   }
 
-  const keyEngines = ["yt-dlp", "gallery-dl", "ffmpeg"] as const;
-
   return (
     <div className="home-page">
       {!tauriAvailable && (
@@ -314,151 +386,130 @@ export function HomePage({
         </div>
       )}
 
-      {/* Compact Astronaut Hero */}
-      <section className="home-hero" aria-label="Overview">
-        <div className="home-hero-copy">
-          <p className="home-hero-eyebrow">Cosmic Downloader · Local-First</p>
-          <h1 className="home-hero-title">
-            Download Media from <span className="accent">Anywhere.</span>
-          </h1>
-          <p className="home-hero-subtitle">
-            Paste any authorized link to auto-detect the platform, inspect real
-            available qualities, and save verified media locally.
-          </p>
+      {/* Full-Banner Cosmic Blue Astronaut Hero + Universal URL Input */}
+      <section className="home-hero-banner" aria-label="Analyze and Download Media">
+        <img
+          src={resolvedTheme === "light" ? heroLight : heroDark}
+          alt=""
+          className="home-hero-bg"
+          aria-hidden="true"
+        />
+        <div className="home-hero-scrim" aria-hidden="true" />
 
-          <div className="home-hero-engines">
-            {keyEngines.map((id) => {
-              const found = discovery?.engines.find((e) => e.engineId === id);
-              const ready = Boolean(found?.ready);
-              return (
-                <span
-                  key={id}
-                  className={`hero-engine-chip ${
-                    ready ? "is-ready" : "is-missing"
-                  }`}
-                >
-                  <span className="hero-engine-dot" aria-hidden="true" />
-                  <span>
-                    {id}{" "}
-                    {found?.version
-                      ? `(${found.version.split("-")[0]})`
-                      : ready
-                      ? "(ready)"
-                      : "(checking)"}
-                  </span>
-                </span>
-              );
-            })}
+        <div className="home-hero-inner">
+          <div>
+            <h1 className="home-hero-title">
+              Download <span className="accent">anything.</span>
+            </h1>
+            <p className="home-hero-subtitle">
+              Paste a link from YouTube, Instagram, X, Pinterest, or any
+              supported platform to inspect qualities and save media locally.
+            </p>
           </div>
-        </div>
 
-        <div className="home-hero-art" aria-hidden="true">
-          <img
-            src={resolvedTheme === "light" ? heroLight : heroDark}
-            alt=""
-          />
-        </div>
-      </section>
+          <form className="hero-url-row" onSubmit={handleAnalyze}>
+            <div className="url-input-shell">
+              <LinkSimple
+                size={18}
+                className="url-bar-icon"
+                aria-hidden="true"
+              />
+              <input
+                ref={urlInputRef}
+                className="url-bar-input"
+                type="url"
+                value={urlInput}
+                onChange={(e) => setUrlInput(e.target.value)}
+                placeholder="Paste a URL (YouTube, Instagram, X, Pinterest, etc.)"
+                aria-label="Media URL"
+                required
+              />
 
-      {/* Prominent Universal URL Input */}
-      <section className="url-bar-panel" aria-label="Analyze Media URL">
-        <form className="url-bar-form" onSubmit={handleAnalyze}>
-          <LinkSimple size={18} className="url-bar-icon" aria-hidden="true" />
-          <input
-            className="url-bar-input"
-            type="url"
-            value={urlInput}
-            onChange={(e) => setUrlInput(e.target.value)}
-            placeholder="Paste a YouTube, Wikimedia, Instagram, X, or media link..."
-            aria-label="Media URL"
-            required
-          />
+              {urlInput && (
+                <button
+                  type="button"
+                  className="url-clear-btn"
+                  onClick={() => {
+                    setUrlInput("");
+                    setError(null);
+                  }}
+                  title="Clear URL"
+                  aria-label="Clear URL"
+                >
+                  <X size={15} />
+                </button>
+              )}
 
-          {urlInput ? (
+              <button
+                type="button"
+                className="paste-cta-btn"
+                onClick={handlePasteClipboard}
+                title="Paste link from clipboard"
+                aria-label="Paste from clipboard"
+              >
+                <ClipboardText size={15} weight="duotone" />
+                <span>Paste</span>
+              </button>
+            </div>
+
             <button
-              type="button"
-              className="url-bar-icon-action"
-              onClick={() => {
-                setUrlInput("");
-                setError(null);
-              }}
-              title="Clear URL"
-              aria-label="Clear URL"
+              type="submit"
+              className="btn btn-primary hero-analyze-btn"
+              disabled={inspecting || downloading || !urlInput.trim()}
             >
-              <X size={15} />
+              <MagnifyingGlass size={16} weight="bold" />
+              <span>{inspecting ? "Analyzing..." : "Analyze"}</span>
             </button>
-          ) : (
-            <button
-              type="button"
-              className="url-bar-icon-action"
-              onClick={handlePasteClipboard}
-              title="Paste from clipboard"
-              aria-label="Paste from clipboard"
-            >
-              <ClipboardText size={16} />
-            </button>
-          )}
+          </form>
 
-          <span
-            className={`url-bar-chip ${mediaInfo ? "is-detected" : ""}`}
-            title="Platform is detected automatically upon analysis"
-          >
-            <Sparkle size={12} weight="fill" />
-            <span>
-              {mediaInfo
-                ? `${mediaInfo.platform} · ${mediaInfo.engineId}`
-                : "Auto-detect"}
+          <div className="hero-badges-row">
+            <span className="hero-pill pill-blue">
+              <Lightning size={13} weight="fill" />
+              <span>
+                {mediaInfo
+                  ? `${mediaInfo.platform} · ${mediaInfo.engineId}`
+                  : "Auto-detect Platform"}
+              </span>
             </span>
-          </span>
-
-          <button
-            type="submit"
-            className="btn btn-primary url-bar-submit"
-            disabled={inspecting || downloading || !urlInput.trim()}
-          >
-            <MagnifyingGlass size={15} weight="bold" />
-            <span>{inspecting ? "Analyzing..." : "Analyze"}</span>
-          </button>
-        </form>
-
-        <div className="url-bar-hint">
-          <span>
-            Supports authorized public media via local engines. DRM and private
-            bypassing are not supported.
-          </span>
-          <span className="url-bar-quick">
-            Test link:
+            <span className="hero-pill pill-green">
+              <CheckCircle size={13} weight="fill" />
+              <span>Find Best Quality</span>
+            </span>
+            <span className="hero-pill pill-amber">
+              <ShieldCheck size={13} weight="fill" />
+              <span>Safe &amp; Local Download</span>
+            </span>
             <button
               type="button"
-              className="link-btn"
+              className="hero-sample-link"
               onClick={() =>
                 setUrlInput("https://www.youtube.com/watch?v=jNQXAC9IVRw")
               }
             >
-              Public YouTube Sample (19s)
+              Use Public Sample
             </button>
-          </span>
-        </div>
-
-        {error && (
-          <div className="error-box" role="alert">
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Warning size={16} weight="fill" />
-              <strong>
-                [{error.category}] {error.summary}
-              </strong>
-              {error.exitCode != null && <span>(exit {error.exitCode})</span>}
-            </div>
-            {error.rawDetail && (
-              <div className="mono" style={{ marginTop: 6 }}>
-                {error.rawDetail}
-              </div>
-            )}
           </div>
-        )}
+
+          {error && (
+            <div className="error-box" role="alert" style={{ marginTop: 2 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Warning size={16} weight="fill" />
+                <strong>
+                  [{error.category}] {error.summary}
+                </strong>
+                {error.exitCode != null && <span>(exit {error.exitCode})</span>}
+              </div>
+              {error.rawDetail && (
+                <div className="mono" style={{ marginTop: 4 }}>
+                  {error.rawDetail}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </section>
 
-      {/* Real Media Inspection, Quality Selection & Download */}
+      {/* Dynamic Inspection & Button-Based Quality Selection Card */}
       {mediaInfo && (
         <section className="panel media-card" aria-label="Inspected Media">
           <div className="media-card-top">
@@ -481,8 +532,7 @@ export function HomePage({
                 <span className="badge">{mediaInfo.engineId}</span>
                 <span className="badge">{mediaInfo.kind}</span>
                 <span className="badge">
-                  {mediaInfo.formats.length} verified format
-                  {mediaInfo.formats.length === 1 ? "" : "s"}
+                  {mediaInfo.formats.length} detected streams
                 </span>
               </div>
 
@@ -493,88 +543,117 @@ export function HomePage({
               </div>
 
               <div className="media-controls">
-                <div className="controls-row">
-                  {mediaInfo.engineId === "yt-dlp" && (
-                    <div className="field-group">
-                      <label>Mode</label>
-                      <div className="mode-toggle" role="group" aria-label="Download mode">
+                {mediaInfo.engineId === "yt-dlp" && (
+                  <div className="selector-block">
+                    <span className="selector-label">Format &amp; Audio</span>
+                    <div
+                      className="pill-selector-group"
+                      role="group"
+                      aria-label="Format and audio selection"
+                    >
+                      <button
+                        type="button"
+                        className={`choice-pill ${
+                          audioMode === "video_audio" ? "is-selected" : ""
+                        }`}
+                        onClick={() => setAudioMode("video_audio")}
+                        disabled={downloading}
+                      >
+                        <FilmStrip size={14} />
+                        <span>Video + Audio</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`choice-pill ${
+                          audioMode === "video_only" ? "is-selected" : ""
+                        }`}
+                        onClick={() => setAudioMode("video_only")}
+                        disabled={downloading}
+                      >
+                        <span>Video Only (No Audio)</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`choice-pill ${
+                          audioMode === "audio_only" ? "is-selected" : ""
+                        }`}
+                        onClick={() => setAudioMode("audio_only")}
+                        disabled={downloading || !supportsAudioExtraction}
+                        title={
+                          supportsAudioExtraction
+                            ? "Extract audio track with FFmpeg"
+                            : "Requires FFmpeg"
+                        }
+                      >
+                        <MusicNotes size={14} />
+                        <span>Audio Only</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {audioMode === "audio_only" ? (
+                  <div className="selector-block">
+                    <span className="selector-label">Audio Format</span>
+                    <div
+                      className="pill-selector-group"
+                      role="group"
+                      aria-label="Audio format selection"
+                    >
+                      {(["mp3", "m4a", "opus", "flac"] as const).map((fmt) => (
                         <button
+                          key={fmt}
                           type="button"
-                          className={downloadMode === "video" ? "is-active" : ""}
-                          onClick={() => setDownloadMode("video")}
+                          className={`choice-pill ${
+                            audioFormat === fmt ? "is-selected" : ""
+                          }`}
+                          onClick={() => setAudioFormat(fmt)}
                           disabled={downloading}
                         >
-                          Video
+                          {fmt.toUpperCase()}
                         </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="selector-block">
+                    <span className="selector-label">
+                      Available Quality (Detected)
+                    </span>
+                    <div
+                      className="pill-selector-group"
+                      role="group"
+                      aria-label="Available quality selection"
+                    >
+                      {qualityButtons.map((q) => (
                         <button
+                          key={q.key}
                           type="button"
-                          className={downloadMode === "audio" ? "is-active" : ""}
-                          onClick={() => setDownloadMode("audio")}
-                          disabled={downloading || !supportsAudioExtraction}
-                          title={
-                            supportsAudioExtraction
-                              ? "Extract audio track with FFmpeg"
-                              : "Requires FFmpeg"
-                          }
+                          className={`choice-pill ${
+                            selectedQualityKey === q.key ? "is-selected" : ""
+                          }`}
+                          onClick={() => setSelectedQualityKey(q.key)}
+                          disabled={downloading}
                         >
-                          Audio Only
+                          <span>{q.label}</span>
+                          {q.sizeBytes != null && (
+                            <small>{formatBytes(q.sizeBytes)}</small>
+                          )}
                         </button>
-                      </div>
+                      ))}
                     </div>
-                  )}
+                  </div>
+                )}
 
-                  {downloadMode === "video" ? (
-                    <div className="field-group" style={{ flex: "1 1 260px" }}>
-                      <label htmlFor="quality-select">
-                        Available Quality &amp; Format
-                      </label>
-                      <select
-                        id="quality-select"
-                        className="select"
-                        value={selectedFormatId}
-                        onChange={(e) => setSelectedFormatId(e.target.value)}
-                        disabled={downloading}
-                      >
-                        <option value="">Engine Best Available</option>
-                        {videoFormats.map((f) => (
-                          <option key={f.formatId} value={f.formatId}>
-                            {f.label}
-                            {f.filesizeBytes
-                              ? ` (${f.isEstimatedSize ? "~" : ""}${formatBytes(
-                                  f.filesizeBytes
-                                )})`
-                              : ""}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ) : (
-                    <div className="field-group" style={{ minWidth: 160 }}>
-                      <label htmlFor="audio-format-select">Audio Format</label>
-                      <select
-                        id="audio-format-select"
-                        className="select"
-                        value={audioFormat}
-                        onChange={(e) =>
-                          setAudioFormat(
-                            e.target.value as "mp3" | "m4a" | "opus" | "flac"
-                          )
-                        }
-                        disabled={downloading}
-                      >
-                        <option value="mp3">MP3 (FFmpeg)</option>
-                        <option value="m4a">M4A (AAC)</option>
-                        <option value="opus">Opus</option>
-                        <option value="flac">FLAC (Lossless)</option>
-                      </select>
-                    </div>
-                  )}
-                </div>
-
-                <div className="controls-row">
-                  <div className="field-group" style={{ flex: "1 1 300px" }}>
-                    <label htmlFor="output-dir-input">Save To Folder</label>
-                    <div className="destination-row">
+                <div className="destination-action-row">
+                  <div className="destination-field">
+                    <label
+                      htmlFor="output-dir-input"
+                      className="selector-label"
+                    >
+                      Save To Folder
+                    </label>
+                    <div className="destination-input-wrap">
                       <input
                         id="output-dir-input"
                         className="input"
@@ -598,6 +677,7 @@ export function HomePage({
                   <button
                     type="button"
                     className="btn btn-primary"
+                    style={{ height: 34, padding: "0 18px" }}
                     onClick={handleDownload}
                     disabled={
                       downloading ||
@@ -717,99 +797,70 @@ export function HomePage({
         </section>
       )}
 
-      {/* Lower Summary: Real Session Downloads + Live Engine Status */}
-      <div className="home-lower-grid">
-        <section className="panel">
-          <div className="panel-header">
-            <h2>Recent Downloads</h2>
-            <span className="badge">{recentFiles.length}</span>
-          </div>
+      {/* Pure-Code 3D Tactile Folder Platform Cards */}
+      <PlatformCards onSelectPlatform={handleSelectPlatform} />
 
-          {recentFiles.length === 0 ? (
-            <div className="empty-state">
-              No downloads completed in this session yet. Analyze an authorized
-              link above to inspect real formats and download.
-            </div>
-          ) : (
-            <div className="recent-list">
-              {recentFiles.map((item) => (
-                <div className="recent-item" key={item.filePath}>
-                  <div className="recent-item-meta">
-                    <strong title={item.fileName}>{item.fileName}</strong>
-                    <span>
-                      {item.extension.toUpperCase()} ·{" "}
-                      {formatBytes(item.sizeBytes)} ·{" "}
-                      {item.verified
-                        ? item.verified.streams
-                            .map((s) =>
-                              s.width && s.height
-                                ? `${s.height}p ${s.codecName}`
-                                : s.codecName
-                            )
-                            .join(" + ")
-                        : "Saved"}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => handleOpenFolder(item.filePath)}
-                  >
-                    <FolderOpen size={14} />
-                    <span>Open</span>
-                  </button>
+      {/* Recently Downloaded (with View All -> Downloads) */}
+      <section className="panel recent-panel" aria-label="Recently Downloaded">
+        <div className="section-heading">
+          <h2>
+            <ClockCounterClockwise size={17} weight="duotone" />
+            <span>Recently Downloaded</span>
+          </h2>
+          <button
+            type="button"
+            className="view-all-btn"
+            onClick={() => onNavigate("downloads")}
+          >
+            <span>View All</span>
+            <ArrowRight size={14} weight="bold" />
+          </button>
+        </div>
+
+        {recentFiles.length === 0 ? (
+          <div className="empty-state">
+            No downloads completed yet. Paste a link above and click Analyze to
+            start.
+          </div>
+        ) : (
+          <div className="recent-table-list">
+            {recentFiles.map((item) => (
+              <div className="recent-row" key={item.filePath}>
+                <div className="recent-thumb" aria-hidden="true">
+                  <FilmStrip size={18} />
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="panel">
-          <div className="panel-header">
-            <h2>Local Engines</h2>
-            <button
-              type="button"
-              className="link-btn"
-              onClick={onRefreshDiscovery}
-              disabled={!tauriAvailable}
-            >
-              Recheck
-            </button>
-          </div>
-
-          {!discovery ? (
-            <div className="empty-state">
-              {tauriAvailable
-                ? "Checking local engines..."
-                : "Engine detection runs inside the Tauri desktop app."}
-            </div>
-          ) : (
-            <div className="engine-list">
-              {discovery.engines.map((eng) => (
-                <div className="engine-row" key={eng.engineId}>
-                  <div className="engine-row-left">
-                    <strong>{eng.engineId}</strong>
-                    <span>
-                      {eng.version ?? "Not found"} · {eng.ownership}
-                    </span>
-                  </div>
-                  <span
-                    className={`badge ${
-                      eng.ready
-                        ? "badge-ok"
-                        : eng.ownership === "missing"
-                        ? "badge-err"
-                        : "badge-warn"
-                    }`}
-                  >
-                    {eng.ready ? "Ready" : eng.ownership}
+                <div className="recent-main">
+                  <strong title={item.fileName}>{item.fileName}</strong>
+                  <span>
+                    {item.verified
+                      ? item.verified.streams
+                          .map((s) =>
+                            s.width && s.height
+                              ? `${s.height}p ${s.codecName}`
+                              : s.codecName
+                          )
+                          .join(" + ")
+                      : "Verified media"}
                   </span>
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
+                <span className="badge">{item.extension.toUpperCase()}</span>
+                <span className="recent-path" title={item.filePath}>
+                  {formatBytes(item.sizeBytes)}
+                </span>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => handleOpenFolder(item.filePath)}
+                  title="Reveal file in Explorer"
+                >
+                  <FolderOpen size={15} />
+                  <span>Open</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
