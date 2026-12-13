@@ -12,9 +12,9 @@ import {
   FolderOpen,
   Lightning,
   LinkSimple,
-  MagnifyingGlass,
   MusicNotes,
   ShieldCheck,
+  Sparkle,
   Warning,
   X,
 } from "@phosphor-icons/react";
@@ -475,7 +475,7 @@ export function HomePage({
                 className="btn btn-primary hero-analyze-btn"
                 disabled={inspecting || downloading || !urlInput.trim()}
               >
-                <MagnifyingGlass size={16} weight="bold" />
+                <Sparkle size={16} weight="fill" />
                 <span>{inspecting ? "Analyzing..." : "Analyze"}</span>
               </button>
             </form>

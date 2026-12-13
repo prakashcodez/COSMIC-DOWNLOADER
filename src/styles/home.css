@@ -30,11 +30,11 @@
   font-size: var(--text-sm);
 }
 
-/* Seamless Unboxed Astronaut Hero (Full Moon & Full Resolution PNG) */
+/* Seamless Unboxed Astronaut Hero (Full Moon, Full Astronaut Legs & Clean Clearance) */
 .home-hero-seamless {
   position: relative;
   width: 100%;
-  min-height: 348px;
+  min-height: 392px;
   overflow: hidden;
   display: flex;
   align-items: flex-start;
@@ -46,7 +46,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  /* Anchor top-right so the full rising blue moon behind the helmet is uncropped */
+  /* Anchor top-right so both the rising blue moon AND astronaut boots remain visible */
   object-position: right top;
   display: block;
   pointer-events: none;
@@ -62,16 +62,16 @@
   background:
     linear-gradient(
       180deg,
-      rgba(245, 246, 248, 0) 74%,
-      rgba(245, 246, 248, 0.88) 93%,
+      rgba(245, 246, 248, 0) 84%,
+      rgba(245, 246, 248, 0.88) 96%,
       #f5f6f8 100%
     ),
     linear-gradient(
       90deg,
       #f5f6f8 0%,
       rgba(245, 246, 248, 0.9) 24%,
-      rgba(245, 246, 248, 0.35) 46%,
-      rgba(245, 246, 248, 0.02) 66%
+      rgba(245, 246, 248, 0.32) 45%,
+      rgba(245, 246, 248, 0.02) 64%
     );
 }
 
@@ -79,16 +79,16 @@
   background:
     linear-gradient(
       180deg,
-      rgba(15, 17, 21, 0) 74%,
-      rgba(15, 17, 21, 0.88) 93%,
+      rgba(15, 17, 21, 0) 84%,
+      rgba(15, 17, 21, 0.88) 96%,
       #0f1115 100%
     ),
     linear-gradient(
       90deg,
       #0f1115 0%,
       rgba(15, 17, 21, 0.88) 24%,
-      rgba(15, 17, 21, 0.35) 46%,
-      rgba(15, 17, 21, 0.02) 66%
+      rgba(15, 17, 21, 0.32) 45%,
+      rgba(15, 17, 21, 0.02) 64%
     );
 }
 
@@ -98,14 +98,14 @@
   width: 100%;
   max-width: 1180px;
   margin: 0 auto;
-  padding: 36px var(--space-6) 44px;
+  padding: 40px var(--space-6) 52px;
 }
 
 .home-hero-inner {
   width: 100%;
-  max-width: 720px;
+  max-width: min(600px, 56%);
   display: grid;
-  gap: 24px;
+  gap: 22px;
 }
 
 .home-hero-title {
@@ -275,10 +275,11 @@
 
 /* Hero Capability Badges Row */
 .hero-badges-row {
+  margin-top: 8px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
 }
 
 .hero-pill {
@@ -365,8 +366,8 @@
 .platform-folder-card {
   position: relative;
   min-width: 0;
-  min-height: 142px;
-  padding: 30px 16px 15px;
+  min-height: 150px;
+  padding: 30px 16px 16px;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -516,12 +517,12 @@
 
 .platform-icon-3d {
   position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 56px;
-  height: 56px;
+  top: 0;
+  right: 0;
+  width: 64px;
+  height: 64px;
   transform: perspective(500px) rotateX(10deg) rotateY(-10deg) rotateZ(-6deg);
-  filter: drop-shadow(0 9px 12px rgba(15, 23, 42, 0.28));
+  filter: drop-shadow(0 10px 14px rgba(15, 23, 42, 0.3));
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
     filter 220ms var(--ease-standard);
 }
@@ -557,17 +558,18 @@
 
 .platform-card-copy {
   display: grid;
-  gap: 2px;
+  gap: 3px;
   padding-right: 4px;
 }
 
 .platform-card-copy strong {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 .platform-card-copy small {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--app-text-secondary);
 }
 
@@ -864,6 +866,10 @@
 @media (max-width: 860px) {
   .home-content-band {
     padding: 0 var(--space-4);
+  }
+
+  .home-hero-inner {
+    max-width: 100%;
   }
 
   .home-hero-inner-wrap {
