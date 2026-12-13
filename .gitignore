@@ -1,0 +1,20 @@
+# Dependencies & Build Artifacts
+node_modules/
+dist/
+target/
+*.tsbuildinfo
+
+# Local Databases & Logs
+*.db
+*.sqlite
+*.log
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Temporary / Scratch
+tmp/
+scratch/
