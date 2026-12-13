@@ -62,16 +62,16 @@
   background:
     linear-gradient(
       180deg,
-      rgba(245, 246, 248, 0) 62%,
-      rgba(245, 246, 248, 0.86) 89%,
+      rgba(245, 246, 248, 0) 74%,
+      rgba(245, 246, 248, 0.88) 93%,
       #f5f6f8 100%
     ),
     linear-gradient(
       90deg,
       #f5f6f8 0%,
-      rgba(245, 246, 248, 0.92) 34%,
-      rgba(245, 246, 248, 0.42) 58%,
-      rgba(245, 246, 248, 0.02) 80%
+      rgba(245, 246, 248, 0.9) 24%,
+      rgba(245, 246, 248, 0.35) 46%,
+      rgba(245, 246, 248, 0.02) 66%
     );
 }
 
@@ -79,16 +79,16 @@
   background:
     linear-gradient(
       180deg,
-      rgba(15, 17, 21, 0) 62%,
-      rgba(15, 17, 21, 0.86) 89%,
+      rgba(15, 17, 21, 0) 74%,
+      rgba(15, 17, 21, 0.88) 93%,
       #0f1115 100%
     ),
     linear-gradient(
       90deg,
       #0f1115 0%,
-      rgba(15, 17, 21, 0.9) 34%,
-      rgba(15, 17, 21, 0.4) 58%,
-      rgba(15, 17, 21, 0.02) 80%
+      rgba(15, 17, 21, 0.88) 24%,
+      rgba(15, 17, 21, 0.35) 46%,
+      rgba(15, 17, 21, 0.02) 66%
     );
 }
 
@@ -98,14 +98,14 @@
   width: 100%;
   max-width: 1180px;
   margin: 0 auto;
-  padding: 22px var(--space-6) 44px;
+  padding: 20px var(--space-6) 44px;
 }
 
 .home-hero-inner {
   width: 100%;
-  max-width: 680px;
+  max-width: 720px;
   display: grid;
-  gap: 20px;
+  gap: 24px;
 }
 
 .home-hero-title {
@@ -134,21 +134,21 @@
 
 /* Integrated Universal URL Bar + Emphasized Paste */
 .hero-url-row {
-  margin-top: 12px;
+  margin-top: 22px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .url-input-shell {
   flex: 1;
   min-width: 0;
-  height: 54px;
-  padding: 0 7px 0 16px;
+  height: 58px;
+  padding: 0 8px 0 18px;
   display: flex;
   align-items: center;
   gap: 10px;
-  border-radius: 13px;
+  border-radius: 14px;
   border: 1.5px solid var(--app-border);
   background: var(--app-surface);
   box-shadow: var(--shadow-md);
@@ -173,7 +173,7 @@
   border: 0;
   background: transparent;
   color: var(--app-text);
-  font-size: 14px;
+  font-size: 14.5px;
 }
 
 .url-bar-input:focus {
@@ -185,12 +185,12 @@
 }
 
 .paste-cta-btn {
-  height: 38px;
-  padding: 0 14px;
+  height: 40px;
+  padding: 0 15px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border-radius: 9px;
+  border-radius: 10px;
   border: 1px solid var(--accent-soft-border);
   background: var(--accent-soft-bg);
   color: var(--accent-soft-text);
@@ -213,11 +213,11 @@
 }
 
 .url-clear-btn {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   display: inline-grid;
   place-items: center;
-  border-radius: 7px;
+  border-radius: 8px;
   border: 0;
   background: transparent;
   color: var(--app-text-muted);
@@ -230,12 +230,47 @@
 }
 
 .hero-analyze-btn {
-  height: 54px;
-  padding: 0 24px;
-  border-radius: 13px;
-  font-size: 13.5px;
+  height: 58px;
+  padding: 0 26px;
+  border-radius: 14px;
+  border: 1px solid #1d4ed8;
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 55%, #1d4ed8 100%);
+  color: #ffffff;
+  font-size: 14px;
   font-weight: 600;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+  box-shadow:
+    0 8px 20px rgba(37, 99, 235, 0.36),
+    0 2px 5px rgba(15, 23, 42, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.2);
+  transition: transform 140ms var(--ease-standard),
+    box-shadow 140ms var(--ease-standard),
+    filter 140ms var(--ease-standard);
+}
+
+.hero-analyze-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #60a5fa 0%, #3b82f6 55%, #2563eb 100%);
+  border-color: #2563eb;
+  transform: translateY(-1px);
+  box-shadow:
+    0 10px 24px rgba(37, 99, 235, 0.44),
+    0 3px 6px rgba(15, 23, 42, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.2);
+}
+
+.hero-analyze-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow:
+    0 3px 10px rgba(37, 99, 235, 0.28),
+    inset 0 2px 4px rgba(0, 0, 0, 0.22);
+}
+
+.hero-analyze-btn:disabled {
+  opacity: 0.65;
+  box-shadow:
+    0 4px 12px rgba(37, 99, 235, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
 
 /* Hero Capability Badges Row */

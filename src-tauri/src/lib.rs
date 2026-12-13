@@ -133,6 +133,59 @@ async fn pick_download_folder(default_dir: Option<String>) -> Result<Option<Stri
     Ok(picked.map(|p| p.to_string_lossy().into_owned()))
 }
 
+#[tauri::command]
+async fn read_clipboard_text() -> Result<String, EngineError> {
+    #[cfg(windows)]
+    {
+        use std::ffi::c_void;
+        const CF_UNICODETEXT: u32 = 13;
+
+        #[link(name = "user32")]
+        extern "system" {
+            fn OpenClipboard(hWndNewOwner: *mut c_void) -> i32;
+            fn CloseClipboard() -> i32;
+            fn GetClipboardData(uFormat: u32) -> *mut c_void;
+        }
+
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GlobalLock(hMem: *mut c_void) -> *mut u16;
+            fn GlobalUnlock(hMem: *mut c_void) -> i32;
+        }
+
+        let text = tokio::task::spawn_blocking(|| unsafe {
+            if OpenClipboard(std::ptr::null_mut()) == 0 {
+                return String::new();
+            }
+            let mut result = String::new();
+            let handle = GetClipboardData(CF_UNICODETEXT);
+            if !handle.is_null() {
+                let ptr = GlobalLock(handle);
+                if !ptr.is_null() {
+                    let mut len = 0usize;
+                    while *ptr.add(len) != 0 {
+                        len += 1;
+                    }
+                    let slice = std::slice::from_raw_parts(ptr, len);
+                    result = String::from_utf16_lossy(slice);
+                    let _ = GlobalUnlock(handle);
+                }
+            }
+            let _ = CloseClipboard();
+            result
+        })
+        .await
+        .unwrap_or_default();
+
+        return Ok(text);
+    }
+
+    #[cfg(not(windows))]
+    {
+        Ok(String::new())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -146,7 +199,8 @@ pub fn run() {
             start_download,
             cancel_download,
             open_in_explorer,
-            pick_download_folder
+            pick_download_folder,
+            read_clipboard_text
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

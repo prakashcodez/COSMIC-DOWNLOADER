@@ -1,7 +1,7 @@
-import { Images } from "@phosphor-icons/react";
 import {
   DownloadsFolderIcon,
   ExploreTelescopeIcon,
+  GalleryImageIcon,
   HouseIcon,
   SettingsGearIcon,
 } from "../icons/AppIcons";
@@ -36,13 +36,7 @@ export function Sidebar({ activeRoute, onNavigate }: SidebarProps) {
     {
       id: "gallery",
       label: "Gallery",
-      renderIcon: () => (
-        <Images
-          size={18}
-          weight={activeRoute === "gallery" ? "fill" : "regular"}
-          className="nav-icon"
-        />
-      ),
+      renderIcon: () => <GalleryImageIcon size={18} className="nav-icon" />,
     },
   ];
 

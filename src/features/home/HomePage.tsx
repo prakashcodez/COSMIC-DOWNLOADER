@@ -247,6 +247,15 @@ export function HomePage({
 
   async function handlePasteClipboard() {
     try {
+      if (tauriAvailable) {
+        const text = await invoke<string>("read_clipboard_text");
+        if (text && text.trim()) {
+          setUrlInput(text.trim());
+          setError(null);
+          urlInputRef.current?.focus();
+          return;
+        }
+      }
       const text = await navigator.clipboard.readText();
       if (text.trim()) {
         setUrlInput(text.trim());
