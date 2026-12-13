@@ -1,10 +1,10 @@
 import {
-  Gear,
   Moon,
   Planet,
   Sun,
   Wrench,
 } from "@phosphor-icons/react";
+import { SettingsGearIcon } from "../icons/AppIcons";
 import type { EngineDiscoveryReport } from "../../types/mediaCore";
 import type { ResolvedTheme } from "../../lib/theme";
 
@@ -128,10 +128,7 @@ export function TopBar({
           aria-label="Settings"
           aria-current={activeRoute === "settings" ? "page" : undefined}
         >
-          <Gear
-            size={18}
-            weight={activeRoute === "settings" ? "fill" : "regular"}
-          />
+          <SettingsGearIcon size={18} />
         </button>
       </div>
     </header>

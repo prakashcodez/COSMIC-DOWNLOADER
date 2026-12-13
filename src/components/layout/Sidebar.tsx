@@ -1,9 +1,9 @@
+import { Images } from "@phosphor-icons/react";
 import {
-  Compass,
-  DownloadSimple,
-  House,
-  Images,
-} from "@phosphor-icons/react";
+  DownloadsFolderIcon,
+  ExploreTelescopeIcon,
+  HouseIcon,
+} from "../icons/AppIcons";
 import type { AppRoute } from "./TopBar";
 
 interface SidebarProps {
@@ -11,23 +11,45 @@ interface SidebarProps {
   onNavigate: (route: AppRoute) => void;
 }
 
-const NAV_ITEMS: Array<{
-  id: Exclude<AppRoute, "settings" | "diagnostics">;
-  label: string;
-  Icon: typeof House;
-}> = [
-  { id: "home", label: "Home", Icon: House },
-  { id: "explore", label: "Explore", Icon: Compass },
-  { id: "downloads", label: "Downloads", Icon: DownloadSimple },
-  { id: "gallery", label: "Gallery", Icon: Images },
-];
-
 export function Sidebar({ activeRoute, onNavigate }: SidebarProps) {
+  const navItems: Array<{
+    id: Exclude<AppRoute, "settings" | "diagnostics">;
+    label: string;
+    renderIcon: () => React.ReactNode;
+  }> = [
+    {
+      id: "home",
+      label: "Home",
+      renderIcon: () => <HouseIcon size={18} className="nav-icon" />,
+    },
+    {
+      id: "explore",
+      label: "Explore",
+      renderIcon: () => <ExploreTelescopeIcon size={18} className="nav-icon" />,
+    },
+    {
+      id: "downloads",
+      label: "Downloads",
+      renderIcon: () => <DownloadsFolderIcon size={18} className="nav-icon" />,
+    },
+    {
+      id: "gallery",
+      label: "Gallery",
+      renderIcon: () => (
+        <Images
+          size={18}
+          weight={activeRoute === "gallery" ? "fill" : "regular"}
+          className="nav-icon"
+        />
+      ),
+    },
+  ];
+
   return (
     <aside className="app-sidebar" aria-label="Primary Navigation">
       <div className="sidebar-section-label">Library</div>
       <nav className="sidebar-nav">
-        {NAV_ITEMS.map(({ id, label, Icon }) => {
+        {navItems.map(({ id, label, renderIcon }) => {
           const isActive = activeRoute === id;
           return (
             <button
@@ -37,11 +59,7 @@ export function Sidebar({ activeRoute, onNavigate }: SidebarProps) {
               onClick={() => onNavigate(id)}
               aria-current={isActive ? "page" : undefined}
             >
-              <Icon
-                size={18}
-                weight={isActive ? "fill" : "duotone"}
-                className="nav-icon"
-              />
+              {renderIcon()}
               <span>{label}</span>
             </button>
           );

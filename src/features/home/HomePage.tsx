@@ -412,15 +412,9 @@ export function HomePage({
 
         <div className="home-hero-inner-wrap">
           <div className="home-hero-inner">
-            <div>
-              <h1 className="home-hero-title">
-                Download <span className="accent">anything.</span>
-              </h1>
-              <p className="home-hero-subtitle">
-                Paste a link from YouTube, Instagram, X, Pinterest, or any
-                supported platform to download media in the best quality.
-              </p>
-            </div>
+            <h1 className="home-hero-title">
+              Download <span className="accent">anything.</span>
+            </h1>
 
             <form className="hero-url-row" onSubmit={handleAnalyze}>
               <div className="url-input-shell">
