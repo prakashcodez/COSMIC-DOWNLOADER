@@ -1,20 +1,21 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Compass,
   DownloadSimple,
   Gear,
-  House,
   Images,
 } from "@phosphor-icons/react";
 import { Sidebar } from "./components/layout/Sidebar";
 import { TopBar, type AppRoute } from "./components/layout/TopBar";
 import { PlaceholderPage } from "./components/PlaceholderPage";
 import { DiagnosticsPage } from "./features/diagnostics/DiagnosticsPage";
+import { HomePage } from "./features/home/HomePage";
 import {
   applyThemeToDocument,
   loadThemePreference,
   saveThemePreference,
+  type ResolvedTheme,
   type ThemePreference,
 } from "./lib/theme";
 import type { EngineDiscoveryReport } from "./types/mediaCore";
@@ -29,27 +30,34 @@ function getInitialRoute(): AppRoute {
 export default function App() {
   const [activeRoute, setActiveRoute] = useState<AppRoute>(getInitialRoute);
   const [themePref, setThemePref] = useState<ThemePreference>(loadThemePreference);
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
+    applyThemeToDocument(loadThemePreference())
+  );
   const [discovery, setDiscovery] = useState<EngineDiscoveryReport | null>(null);
   const [diagEnabled, setDiagEnabled] = useState<boolean>(
     import.meta.env.DEV || window.location.hash === "#diagnostics"
   );
 
+  const refreshDiscovery = useCallback(() => {
+    invoke<EngineDiscoveryReport>("discover_engines")
+      .then(setDiscovery)
+      .catch(() => {
+        // Running in browser-only preview without Tauri backend
+      });
+  }, []);
+
   useEffect(() => {
-    applyThemeToDocument(themePref);
+    setResolvedTheme(applyThemeToDocument(themePref));
     if (themePref !== "system") return;
 
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const listener = () => applyThemeToDocument("system");
+    const listener = () => setResolvedTheme(applyThemeToDocument("system"));
     media.addEventListener("change", listener);
     return () => media.removeEventListener("change", listener);
   }, [themePref]);
 
   useEffect(() => {
-    invoke<EngineDiscoveryReport>("discover_engines")
-      .then(setDiscovery)
-      .catch(() => {
-        // Leave null if running outside Tauri during browser-only preview
-      });
+    refreshDiscovery();
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.shiftKey && e.key.toUpperCase() === "D") {
@@ -60,26 +68,22 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [refreshDiscovery]);
 
   function handleChangeTheme(pref: ThemePreference) {
     setThemePref(pref);
     saveThemePreference(pref);
-    applyThemeToDocument(pref);
+    setResolvedTheme(applyThemeToDocument(pref));
   }
 
   function renderMainContent() {
     switch (activeRoute) {
       case "home":
         return (
-          <PlaceholderPage
-            eyebrow="Home"
-            title="Start a Download"
-            subtitle="Universal URL intake, automatic platform detection, and capability-driven quality controls."
-            cardTitle="Homepage Workspace (Phase 2)"
-            cardDescription="This screen is reserved for the Phase 2 homepage design and implementation. Navigation, theme switching, and live engine status checks are active in the application shell."
-            plannedPhase="Phase 2"
-            icon={<House size={20} weight="duotone" />}
+          <HomePage
+            resolvedTheme={resolvedTheme}
+            discovery={discovery}
+            onRefreshDiscovery={refreshDiscovery}
           />
         );
       case "explore":
@@ -89,7 +93,7 @@ export default function App() {
             title="Explore Collections"
             subtitle="Browse public channels, playlists, and creator profiles before queueing downloads."
             cardTitle="Explore Workspace (Phase 4)"
-            cardDescription="Channel, playlist, and collection browsing will be designed and implemented in Phase 4."
+            cardDescription="Channel, playlist, and collection browsing will be implemented in Phase 4."
             plannedPhase="Phase 4"
             icon={<Compass size={20} weight="duotone" />}
           />
@@ -101,7 +105,7 @@ export default function App() {
             title="Download Manager"
             subtitle="Track active transfers, queued items, completed files, and recoverable errors."
             cardTitle="Downloads Workspace (Phase 3)"
-            cardDescription="Download queue management, concurrency controls, and SQLite history persistence will be implemented in Phase 3."
+            cardDescription="Multi-item queue management, concurrency controls, and SQLite persistence will be implemented in Phase 3."
             plannedPhase="Phase 3"
             icon={<DownloadSimple size={20} weight="duotone" />}
           />

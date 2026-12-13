@@ -31,8 +31,11 @@
 - [ ] **Gate:** User review and approval before starting Phase 2 (Homepage)
 
 ## Phase 2: Functional Homepage
-- [ ] Implement universal URL input with automatic platform detection
-- [ ] Connect capability-driven quality/format/audio controls and recent downloads list
+- [x] Implement universal URL input with automatic platform detection, clipboard paste, and clear action
+- [x] Implement compact astronaut hero banner with real engine readiness indicators
+- [x] Connect capability-driven mode/quality/format controls, folder browser (`rfd`), download progress, cancellation, FFprobe verification, and Explorer `Open Folder`
+- [x] Persist real session recent downloads and provide `START_DEV.bat`, `PREVIEW_UI.bat`, and Desktop shortcut
+- [ ] **Gate:** User feedback on live Phase 2 homepage before Phase 3 (Download Management)
 
 ## Phase 3: Download Management
 - [ ] Implement active/queued/completed/failed tabs, concurrency queue, pause/resume/cancel/retry, and SQLite persistence

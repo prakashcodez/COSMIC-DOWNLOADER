@@ -22,22 +22,19 @@
 - **Acceptance Criteria (Verified):**
   - `cargo test` passes (`5/5`), `npm run build` passes, `cosmic-downloader.exe` release binary builds (`8.97 MB`), live Tauri app detects all 5 external tools, inspects `jNQXAC9IVRw`, downloads + merges `.mp4` (`746,207` bytes) + `.webp` thumbnail, and verifies `h264` + `aac` streams via `ffprobe`.
 
-## Phase 1B: Design System & Application Shell
+## Phase 1B: Design System & Application Shell *(Completed)*
 - **Scope:**
-  - Implement Cosmic Blue design tokens (`Light`, `Dark`, `Follow System`), Windows system typography, 4-tab sidebar (`Home`, `Explore`, `Downloads`, `Gallery`), title bar, and top-right Settings trigger.
-- **Acceptance Criteria:**
-  - App shell matches approved visual direction in both Light and Dark themes across `920×620` minimum and desktop sizes without clipping.
+  - Implemented Cosmic Blue design tokens (`Light`, `Dark`, `Follow System`), Windows system typography, 4-tab sidebar (`Home`, `Explore`, `Downloads`, `Gallery`), title bar, and top-right Settings trigger (`47594f7`).
+- **Acceptance Criteria (Verified):**
+  - App shell matches approved visual direction in both Light and Dark themes across `920×620` minimum and full-size desktop windows without clipping.
 
 ---
 
-## Phase 2: URL Inspection & Single-Media Download (`yt-dlp` + `FFmpeg`)
+## Phase 2: Functional Homepage *(Implemented — Ready for User Testing)*
 - **Scope:**
-  - Implement `YtDlpAdapter::inspect_url` (`--dump-single-json` with `stdout`/`stderr` separation and storyboard filtering).
-  - Implement `YtDlpAdapter::download` with live `DownloadProgress` events, cancellation (`kill`), thumbnail saving, and `ffprobe` output verification.
-  - Build capability-driven format/resolution/audio-extraction selector UI.
-- **Acceptance Criteria:**
-  - Inspecting a valid public video URL displays real title, thumbnail, duration, and dynamically populated format options.
-  - Downloading produces a playable file verified on disk; progress updates in real time; cancelling cleans up or stops cleanly; invalid URLs show structured `EngineError`.
+  - Compact astronaut hero banner with live engine dots, prominent universal URL bar (`Paste`, `Clear`, `Auto-detect`, `Analyze`), capability-driven `Video`/`Audio Only` and quality/format selectors, native folder picker (`pick_download_folder`), real progress & cancellation, FFprobe-verified completion card with Explorer `Open Folder`, real session Recent Downloads, and `START_DEV.bat` / `PREVIEW_UI.bat` / Desktop shortcut.
+- **Acceptance Criteria (Verified):**
+  - `cargo test` (`5/5`), `tsc && vite build`, and release `cosmic-downloader.exe` pass; live inspection & download of `jNQXAC9IVRw` succeeded end-to-end.
 
 ---
 

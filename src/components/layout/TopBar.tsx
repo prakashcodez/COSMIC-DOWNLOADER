@@ -34,6 +34,10 @@ export function TopBar({
   discovery,
   showDiagnosticsButton,
 }: TopBarProps) {
+  const inTauri =
+    typeof window !== "undefined" &&
+    "__TAURI_INTERNALS__" in (window as unknown as Record<string, unknown>);
+
   const readyCount = discovery
     ? discovery.engines.filter((e) => e.ready).length
     : 0;
@@ -42,13 +46,17 @@ export function TopBar({
     ? discovery.engines.some((e) => e.engineId === "yt-dlp" && e.ready)
     : false;
 
-  const statusLabel = !discovery
+  const statusLabel = !inTauri
+    ? "Browser Preview (UI Only)"
+    : !discovery
     ? "Checking Engines..."
     : primaryReady
     ? `Engines Ready (${readyCount}/${totalCount})`
     : "Engine Attention Needed";
 
-  const statusClass = !discovery
+  const statusClass = !inTauri
+    ? "is-warn"
+    : !discovery
     ? ""
     : primaryReady
     ? "is-ready"

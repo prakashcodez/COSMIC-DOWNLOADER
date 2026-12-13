@@ -37,6 +37,42 @@
   /* Layout Dimensions */
   --topbar-height: 52px;
   --sidebar-width: 216px;
+
+  /* Safe Default Dark Fallbacks (prevents blank styles if theme attr is absent) */
+  --app-bg: #0f1115;
+  --app-sidebar-bg: #12151b;
+  --app-topbar-bg: #12151b;
+  --app-surface: #15181e;
+  --app-surface-raised: #1c2028;
+  --app-surface-hover: #232833;
+  --app-surface-active: #2a303d;
+  --app-border: #262b36;
+  --app-border-subtle: #1d212a;
+  --app-text: #f1f5f9;
+  --app-text-secondary: #94a3b8;
+  --app-text-muted: #7c8594;
+  --accent-primary: #2563eb;
+  --accent-primary-hover: #3b82f6;
+  --accent-primary-active: #1d4ed8;
+  --accent-on-primary: #ffffff;
+  --accent-soft-bg: rgba(37, 99, 235, 0.14);
+  --accent-soft-border: rgba(59, 130, 246, 0.35);
+  --accent-soft-text: #93c5fd;
+  --focus-ring: #60a5fa;
+  --status-ok: #10b981;
+  --status-ok-bg: rgba(16, 185, 129, 0.12);
+  --status-ok-border: rgba(16, 185, 129, 0.35);
+  --status-ok-text: #6ee7b7;
+  --status-warn: #f59e0b;
+  --status-warn-bg: rgba(245, 158, 11, 0.12);
+  --status-warn-border: rgba(245, 158, 11, 0.35);
+  --status-warn-text: #fcd34d;
+  --status-err: #ef4444;
+  --status-err-bg: rgba(239, 68, 68, 0.12);
+  --status-err-border: rgba(239, 68, 68, 0.35);
+  --status-err-text: #fca5a5;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.36);
 }
 
 :root[data-resolved-theme="dark"] {

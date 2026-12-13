@@ -1,8 +1,11 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::process::Command;
 use std::sync::Mutex;
 
 use cosmic_media_core::types::{
-    CompletedFile, DownloadRequest, EngineDiscoveryReport, EngineError, MediaInfo, StorageReport,
+    CompletedFile, DownloadRequest, EngineDiscoveryReport, EngineError, ErrorCategory, MediaInfo,
+    StorageReport,
 };
 use tauri::{AppHandle, Emitter, State};
 use tokio::sync::watch;
@@ -65,6 +68,71 @@ async fn cancel_download(
     Ok(())
 }
 
+#[tauri::command]
+async fn open_in_explorer(path: String) -> Result<(), EngineError> {
+    let target = PathBuf::from(path.trim());
+    if !target.exists() {
+        return Err(EngineError::new(
+            ErrorCategory::NotFound,
+            None,
+            None,
+            "The requested file or folder does not exist on disk.",
+            format!("Missing path: {}", target.display()),
+            true,
+        ));
+    }
+
+    #[cfg(windows)]
+    {
+        let mut cmd = Command::new("explorer.exe");
+        if target.is_file() {
+            cmd.arg("/select,").arg(&target);
+        } else {
+            cmd.arg(&target);
+        }
+        cmd.spawn().map_err(|e| {
+            EngineError::new(
+                ErrorCategory::ProcessFailed,
+                None,
+                None,
+                "Unable to open Windows Explorer.",
+                format!("Explorer spawn error: {e}"),
+                true,
+            )
+        })?;
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+async fn pick_download_folder(default_dir: Option<String>) -> Result<Option<String>, EngineError> {
+    let initial = default_dir
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir());
+
+    let picked = tokio::task::spawn_blocking(move || {
+        let mut dialog = rfd::FileDialog::new().set_title("Choose Download Folder");
+        if let Some(dir) = initial {
+            dialog = dialog.set_directory(dir);
+        }
+        dialog.pick_folder()
+    })
+    .await
+    .map_err(|e| {
+        EngineError::new(
+            ErrorCategory::ProcessFailed,
+            None,
+            None,
+            "Folder picker dialog failed.",
+            format!("Join error: {e}"),
+            true,
+        )
+    })?;
+
+    Ok(picked.map(|p| p.to_string_lossy().into_owned()))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -76,7 +144,9 @@ pub fn run() {
             get_storage_report,
             inspect_url,
             start_download,
-            cancel_download
+            cancel_download,
+            open_in_explorer,
+            pick_download_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
