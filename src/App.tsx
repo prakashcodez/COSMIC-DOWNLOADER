@@ -142,7 +142,6 @@ export default function App() {
         onNavigate={setActiveRoute}
         theme={theme}
         onToggleTheme={handleToggleTheme}
-        discovery={discovery}
         showDiagnosticsButton={diagEnabled}
       />
       <div className="app-body">

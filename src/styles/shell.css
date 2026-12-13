@@ -224,24 +224,23 @@
   flex: 0 0 var(--sidebar-width);
   display: flex;
   flex-direction: column;
-  padding: var(--space-3);
+  padding: var(--space-4) var(--space-3);
   background: var(--app-sidebar-bg);
   border-right: 1px solid var(--app-border);
-}
-
-.sidebar-section-label {
-  padding: var(--space-1) var(--space-2) var(--space-2);
-  color: var(--app-text-muted);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .sidebar-nav {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--app-border-subtle);
+  display: flex;
+  flex-direction: column;
 }
 
 .sidebar-nav-item {

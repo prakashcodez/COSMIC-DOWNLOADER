@@ -18,8 +18,8 @@ import {
   Warning,
   X,
 } from "@phosphor-icons/react";
-import heroDark from "../../assets/hero-astronaut-dark.jpg";
-import heroLight from "../../assets/hero-astronaut-light.jpg";
+import heroDark from "../../assets/hero-astronaut-dark.png";
+import heroLight from "../../assets/hero-astronaut-light.png";
 import { PlatformCards } from "../../components/PlatformCards";
 import type { AppRoute } from "../../components/layout/TopBar";
 import type { ResolvedTheme } from "../../lib/theme";

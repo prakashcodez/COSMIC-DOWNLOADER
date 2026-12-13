@@ -3,6 +3,7 @@ import {
   DownloadsFolderIcon,
   ExploreTelescopeIcon,
   HouseIcon,
+  SettingsGearIcon,
 } from "../icons/AppIcons";
 import type { AppRoute } from "./TopBar";
 
@@ -45,9 +46,10 @@ export function Sidebar({ activeRoute, onNavigate }: SidebarProps) {
     },
   ];
 
+  const isSettingsActive = activeRoute === "settings";
+
   return (
     <aside className="app-sidebar" aria-label="Primary Navigation">
-      <div className="sidebar-section-label">Library</div>
       <nav className="sidebar-nav">
         {navItems.map(({ id, label, renderIcon }) => {
           const isActive = activeRoute === id;
@@ -65,6 +67,18 @@ export function Sidebar({ activeRoute, onNavigate }: SidebarProps) {
           );
         })}
       </nav>
+
+      <div className="sidebar-footer">
+        <button
+          type="button"
+          className={`sidebar-nav-item ${isSettingsActive ? "is-active" : ""}`}
+          onClick={() => onNavigate("settings")}
+          aria-current={isSettingsActive ? "page" : undefined}
+        >
+          <SettingsGearIcon size={18} className="nav-icon" />
+          <span>Settings</span>
+        </button>
+      </div>
     </aside>
   );
 }
