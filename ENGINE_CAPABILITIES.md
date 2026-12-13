@@ -52,7 +52,16 @@ The following capabilities are **documented** by upstream tools but were **not l
 
 ---
 
-## 3. Required External Dependencies
+## 3. Known Technical Issues (Tracked)
+
+1. **`yt-dlp-ejs 0.8.0` / `node v24.14.1` `n`-challenge `TypeError`:**
+   - Observed during live inspection of `aqz-KE-bpKQ` and `jNQXAC9IVRw`: `yt-dlp` emits `WARNING: [youtube] [jsc] Error solving n challenge request using "node" provider: TypeError: a.addOnDisposeCallback is not a function` and `Some formats may be missing`.
+   - **Impact:** Format lists may be incomplete on affected YouTube player scripts; do **not** claim all resolutions are guaranteed until verified per-source or resolved upstream (`yt-dlp` / `yt-dlp-ejs` update or `deno` runtime evaluation in a later phase).
+   - **Current Handling:** Cosmic Media Core preserves `stdout` JSON separately from `stderr` warnings and surfaces extraction warnings directly in `MediaInfo.warnings`.
+
+---
+
+## 4. Required External Dependencies
 
 1. **`yt-dlp` (official executable)** — Primary video/audio/playlist/subtitle engine.
 2. **`yt-dlp-ejs` + JS Runtime (`node >= 22` or `deno >= 2.3`)** — Required by `yt-dlp` for YouTube signature/`n`-challenge solving.

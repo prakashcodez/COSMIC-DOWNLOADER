@@ -21,10 +21,14 @@
 - [ ] **Gate:** User review and approval before starting Phase 1B
 
 ## Phase 1B: Design System & Application Shell
-- [ ] Prepare/review light & dark visual references for the app shell and homepage
-- [ ] Implement Windows system-font & Cosmic Blue token system (Light, Dark, Follow System)
-- [ ] Build the 4-destination sidebar (`Home`, `Explore`, `Downloads`, `Gallery`), title bar, and Settings trigger
-- [ ] Capture application screenshots and compare against approved references
+- [x] Review all 9 design references and define Cosmic Blue + neutral light/dark/system tokens (`src/styles/tokens.css`, `DESIGN_SYSTEM.md`)
+- [x] Use Windows system typography (`Segoe UI Variable` / `Segoe UI` + `Cascadia Mono` / `Consolas`)
+- [x] Implement application shell (`TopBar`, `Sidebar` with Home/Explore/Downloads/Gallery, top-right `Settings` gear, native Windows window controls)
+- [x] Implement persistent `Light` / `Dark` / `Follow System` theme switching (`src/lib/theme.ts` + `index.html`)
+- [x] Preserve Phase 1A technical verification harness via `#diagnostics` / `Ctrl+Shift+D` / dev button
+- [x] Record unresolved `yt-dlp-ejs` `node` warning in `ENGINE_CAPABILITIES.md`
+- [x] Capture & inspect live app screenshots in Full-size Light, Full-size Dark, `920×620` Light, and `920×620` Dark
+- [ ] **Gate:** User review and approval before starting Phase 2 (Homepage)
 
 ## Phase 2: Functional Homepage
 - [ ] Implement universal URL input with automatic platform detection

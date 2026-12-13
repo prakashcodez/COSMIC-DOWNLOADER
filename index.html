@@ -3,7 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cosmic Downloader — Phase 1A Technical Harness</title>
+    <title>Cosmic Downloader</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("cosmic_downloader_theme") || "system";
+          var pref =
+            saved === "light" || saved === "dark" || saved === "system"
+              ? saved
+              : "system";
+          var resolved =
+            pref === "system"
+              ? window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : "light"
+              : pref;
+          document.documentElement.setAttribute("data-theme-pref", pref);
+          document.documentElement.setAttribute("data-resolved-theme", resolved);
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
