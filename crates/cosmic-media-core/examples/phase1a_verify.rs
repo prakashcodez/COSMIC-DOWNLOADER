@@ -78,6 +78,7 @@ async fn main() {
         include_thumbnail: true,
         include_subtitles: false,
         playlist_items: None,
+        ..Default::default()
     };
 
     let completed = cosmic_media_core::start_download(req, rx, |p| {

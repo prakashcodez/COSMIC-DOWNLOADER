@@ -1,0 +1,1364 @@
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  AudioLines,
+  Calendar,
+  CheckCircle2,
+  ClipboardPaste,
+  Download,
+  Eye,
+  Film,
+  FolderOpen,
+  Image as ImageIcon,
+  LayoutGrid,
+  Link2,
+  List,
+  Loader2,
+  MessageSquare,
+  RefreshCw,
+  RotateCcw,
+  Sparkles,
+  User,
+  Video,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import youtube3d from "../../assets/platforms/youtube-3d.png";
+import instagram3d from "../../assets/platforms/instagram-3d.png";
+import x3d from "../../assets/platforms/x-3d.png";
+import pinterest3d from "../../assets/platforms/pinterest-3d.png";
+import tiktok3d from "../../assets/platforms/tiktok-3d.png";
+import type { AppRoute } from "../../components/layout/TopBar";
+import {
+  ThemedSelect,
+  type ThemedSelectOption,
+} from "../../components/ui/ThemedSelect";
+import {
+  coerceQualityKeyForFormat,
+  getFormatOptions,
+  getQualityOptionsForFormat,
+  type FormatChoice,
+} from "../../lib/formatOptions";
+import { isValidHttpUrl, normalizePastedUrlText } from "../../lib/urlUtils";
+import {
+  useDownloadQueue,
+  type BatchQueueItem,
+} from "../../state/downloadQueue";
+import "../../styles/explore.css";
+import type {
+  EngineError,
+  ExploreItem,
+  ExplorePlatformId,
+  ExploreSourceKind,
+  ExploreSourceResult,
+  MediaInfo,
+} from "../../types/mediaCore";
+
+const PAGE_SIZE = 24;
+
+interface ExplorePlatformMeta {
+  id: Exclude<ExplorePlatformId, "all">;
+  name: string;
+  subtitle: string;
+  sectionTitle: string;
+  sectionHint: string;
+  placeholder: string;
+  pngSrc?: string;
+  fallbackIcon?: LucideIcon;
+  tileBg?: string;
+  cardClass: string;
+}
+
+const EXPLORE_PLATFORMS: ExplorePlatformMeta[] = [
+  {
+    id: "youtube",
+    name: "YouTube",
+    subtitle: "Videos, Shorts & Playlists",
+    sectionTitle: "YouTube Channels, Shorts & Playlists",
+    sectionHint: "Paste a @handle, channel tab, or playlist link to browse and batch-download videos.",
+    placeholder: "Paste a YouTube channel (@handle), playlist, or Shorts URL...",
+    pngSrc: youtube3d,
+    cardClass: "plat-youtube",
+  },
+  {
+    id: "instagram",
+    name: "Instagram",
+    subtitle: "Posts, Reels & Stories",
+    sectionTitle: "Instagram Profiles, Reels & Posts",
+    sectionHint: "Paste a public Instagram profile, Reel, or multi-photo carousel link.",
+    placeholder: "Paste an Instagram profile, Reel, or post URL...",
+    pngSrc: instagram3d,
+    cardClass: "plat-instagram",
+  },
+  {
+    id: "x",
+    name: "X (Twitter)",
+    subtitle: "Posts, Videos & GIFs",
+    sectionTitle: "X Profiles, Media & Threads",
+    sectionHint: "Paste a public X profile, status post, or media thread link.",
+    placeholder: "Paste an X (Twitter) profile or media post URL...",
+    pngSrc: x3d,
+    cardClass: "plat-x",
+  },
+  {
+    id: "pinterest",
+    name: "Pinterest",
+    subtitle: "Pins, Videos & Boards",
+    sectionTitle: "Pinterest Boards & Pins",
+    sectionHint: "Paste a Pinterest board URL or pin link to extract full-resolution images and videos.",
+    placeholder: "Paste a Pinterest board or pin URL...",
+    pngSrc: pinterest3d,
+    cardClass: "plat-pinterest",
+  },
+  {
+    id: "tiktok",
+    name: "TikTok",
+    subtitle: "Videos & Profiles",
+    sectionTitle: "TikTok Creator Profiles & Videos",
+    sectionHint: "Paste a TikTok @creator profile or video URL to list and download clips.",
+    placeholder: "Paste a TikTok profile or video URL...",
+    pngSrc: tiktok3d,
+    cardClass: "plat-tiktok",
+  },
+  {
+    id: "reddit",
+    name: "Reddit",
+    subtitle: "Posts & Media",
+    sectionTitle: "Reddit Subreddits & Media Posts",
+    sectionHint: "Paste a subreddit or post URL containing video, GIFs, or image galleries.",
+    placeholder: "Paste a Reddit subreddit or post URL...",
+    fallbackIcon: MessageSquare,
+    tileBg: "linear-gradient(145deg, #fb923c 0%, #f97316 55%, #ea580c 100%)",
+    cardClass: "plat-reddit",
+  },
+  {
+    id: "vimeo",
+    name: "Vimeo",
+    subtitle: "Videos & Showcases",
+    sectionTitle: "Vimeo Channels & Showcases",
+    sectionHint: "Paste a Vimeo showcase, channel, or creator link.",
+    placeholder: "Paste a Vimeo showcase, channel, or video URL...",
+    fallbackIcon: Video,
+    tileBg: "linear-gradient(145deg, #38bdf8 0%, #0ea5e9 55%, #0284c7 100%)",
+    cardClass: "plat-vimeo",
+  },
+  {
+    id: "soundcloud",
+    name: "SoundCloud",
+    subtitle: "Audio & Playlists",
+    sectionTitle: "SoundCloud Sets, Tracks & Artists",
+    sectionHint: "Paste a SoundCloud artist profile or playlist URL to grab high-quality audio.",
+    placeholder: "Paste a SoundCloud artist or playlist URL...",
+    fallbackIcon: AudioLines,
+    tileBg: "linear-gradient(145deg, #fb923c 0%, #ea580c 55%, #c2410c 100%)",
+    cardClass: "plat-soundcloud",
+  },
+];
+
+function inferExplorePlatformFromUrl(url: string): ExplorePlatformId {
+  const lower = url.toLowerCase();
+  if (lower.includes("youtube.com") || lower.includes("youtu.be")) return "youtube";
+  if (lower.includes("instagram.com")) return "instagram";
+  if (lower.includes("twitter.com") || lower.includes("x.com")) return "x";
+  if (lower.includes("pinterest.") || lower.includes("pin.it")) return "pinterest";
+  if (lower.includes("tiktok.com")) return "tiktok";
+  if (lower.includes("reddit.com") || lower.includes("redd.it")) return "reddit";
+  if (lower.includes("vimeo.com")) return "vimeo";
+  if (lower.includes("soundcloud.com")) return "soundcloud";
+  return "all";
+}
+
+interface ExplorePageProps {
+  onNavigate?: (route: AppRoute) => void;
+}
+
+function parseInvokeError(err: unknown): EngineError {
+  if (typeof err === "object" && err !== null && "summary" in err) {
+    return err as EngineError;
+  }
+  if (typeof err === "string") {
+    try {
+      const parsed = JSON.parse(err);
+      if (parsed && typeof parsed.summary === "string") {
+        return parsed as EngineError;
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+  return {
+    category: "process_failed",
+    engineId: null,
+    exitCode: null,
+    summary: typeof err === "string" ? err : "Unexpected exploration error.",
+    rawDetail: JSON.stringify(err),
+    recoverable: true,
+  };
+}
+
+function formatSourceKindLabel(kind: ExploreSourceKind): string {
+  switch (kind) {
+    case "channel":
+      return "Channel";
+    case "playlist":
+      return "Playlist";
+    case "profile":
+      return "Profile";
+    case "board":
+      return "Board";
+    case "gallery":
+      return "Gallery";
+    case "collection":
+      return "Collection";
+  }
+}
+
+function formatDuration(seconds: number | null | undefined): string | null {
+  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) {
+    return null;
+  }
+  const total = Math.round(seconds);
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  const hrs = Math.floor(mins / 60);
+  if (hrs > 0) {
+    return `${hrs}:${String(mins % 60).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+function formatViewCount(views: number | null | undefined): string | null {
+  if (views == null || !Number.isFinite(views) || views < 0) return null;
+  if (views >= 1_000_000) {
+    return `${(views / 1_000_000).toFixed(1).replace(/\.0$/, "")}M views`;
+  }
+  if (views >= 1_000) {
+    return `${(views / 1_000).toFixed(1).replace(/\.0$/, "")}K views`;
+  }
+  return `${views} views`;
+}
+
+function formatBytes(bytes: number | null | undefined): string {
+  if (bytes == null || !Number.isFinite(bytes)) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let val = bytes / 1024;
+  let idx = 0;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx++;
+  }
+  return `${val.toFixed(1)} ${units[idx]}`;
+}
+
+function getItemKey(item: ExploreItem): string {
+  return `${item.id}::${item.index}::${item.url}`;
+}
+
+function formatQueueStateLabel(q: BatchQueueItem): string {
+  switch (q.downloadState) {
+    case "queued":
+      return "Queued";
+    case "downloading":
+      return q.progress?.stage === "verifying"
+        ? "Verifying"
+        : q.progress?.stage === "post_processing"
+        ? "Processing"
+        : "Downloading";
+    case "paused":
+      return "Paused";
+    case "completed":
+      return "Completed";
+    case "failed":
+      return "Failed";
+    case "cancelled":
+      return "Cancelled";
+    default:
+      return "Idle";
+  }
+}
+
+function getQueueBadgeClass(q: BatchQueueItem): string {
+  switch (q.downloadState) {
+    case "completed":
+      return "badge-ok";
+    case "failed":
+      return "badge-err";
+    case "paused":
+    case "cancelled":
+      return "badge-warn";
+    case "downloading":
+    case "queued":
+      return "badge-kind";
+    default:
+      return "";
+  }
+}
+
+export function ExplorePage({ onNavigate }: ExplorePageProps) {
+  const {
+    tauriAvailable,
+    downloadsDir,
+    browseDownloadsDir,
+    pendingExploreHandoff,
+    clearExploreHandoff,
+    enqueueExploreItems,
+    items: queueItems,
+    cancelItem,
+    retryItem,
+  } = useDownloadQueue();
+
+  const urlInputId = useId();
+  const urlInputRef = useRef<HTMLInputElement | null>(null);
+  const requestSeqRef = useRef(0);
+
+  const [urlInput, setUrlInput] = useState("");
+  const [selectedPlatform, setSelectedPlatform] =
+    useState<ExplorePlatformId>("all");
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [handoffTitleHint, setHandoffTitleHint] = useState<string | null>(null);
+  const [error, setError] = useState<EngineError | null>(null);
+
+  const [result, setResult] = useState<ExploreSourceResult | null>(null);
+  const [loadedItems, setLoadedItems] = useState<ExploreItem[]>([]);
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [brokenThumbKeys, setBrokenThumbKeys] = useState<Set<string>>(
+    new Set()
+  );
+  const [statusMessage, setStatusMessage] = useState<string>("");
+
+  const [formatChoice, setFormatChoice] = useState<FormatChoice>("mp4");
+  const [qualityKey, setQualityKey] = useState<string>("best");
+
+  // Synthetic MediaInfo descriptor for gallery-dl sources so shared formatOptions stays exact
+  const formatMediaContext = useMemo<MediaInfo | null>(() => {
+    if (!result || result.engineId !== "gallery-dl") return null;
+    return {
+      engineId: "gallery-dl",
+      platform: result.platform,
+      extractorKey: result.extractorKey,
+      sourceUrl: result.sourceUrl,
+      kind: "gallery",
+      id: "explore-gallery",
+      title: result.title,
+      uploader: result.uploader,
+      durationSeconds: null,
+      thumbnailUrl: result.thumbnailUrl,
+      formats: [],
+      items: [],
+      warnings: [],
+    };
+  }, [result]);
+
+  const formatSelectOptions = useMemo<ThemedSelectOption[]>(
+    () =>
+      getFormatOptions(formatMediaContext).map((opt) => ({
+        value: opt.value,
+        label: opt.label,
+        description: opt.description,
+      })),
+    [formatMediaContext]
+  );
+
+  const qualitySelectOptions = useMemo<ThemedSelectOption[]>(
+    () =>
+      getQualityOptionsForFormat(formatChoice, formatMediaContext).map((q) => ({
+        value: q.key,
+        label: q.label,
+        description: q.description,
+      })),
+    [formatChoice, formatMediaContext]
+  );
+
+  const runExploreSource = useCallback(
+    async (targetUrl: string, pageStart: number, append: boolean) => {
+      const trimmed = targetUrl.trim();
+      if (!isValidHttpUrl(trimmed)) {
+        setError({
+          category: "invalid_url",
+          engineId: null,
+          exitCode: null,
+          summary: "Enter a valid http:// or https:// channel, playlist, board, or gallery URL.",
+          rawDetail: trimmed || "Empty URL",
+          recoverable: true,
+        });
+        return;
+      }
+
+      if (!tauriAvailable) {
+        setError({
+          category: "missing_dependency",
+          engineId: null,
+          exitCode: null,
+          summary:
+            "Browser preview cannot run yt-dlp or gallery-dl. Launch the desktop app to explore live sources.",
+          rawDetail: "window.__TAURI_INTERNALS__ not available.",
+          recoverable: true,
+        });
+        return;
+      }
+
+      const seq = ++requestSeqRef.current;
+      setError(null);
+      if (append) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+        setStatusMessage("");
+      }
+
+      try {
+        const res = await invoke<ExploreSourceResult>("explore_source", {
+          request: {
+            url: trimmed,
+            pageStart,
+            pageSize: PAGE_SIZE,
+          },
+        });
+
+        if (seq !== requestSeqRef.current) return;
+
+        if (append) {
+          setResult((prev) => (prev ? { ...res, sourceUrl: prev.sourceUrl } : res));
+          setLoadedItems((prev) => {
+            const existing = new Set(prev.map(getItemKey));
+            const additions = res.items.filter(
+              (item) => !existing.has(getItemKey(item))
+            );
+            return [...prev, ...additions];
+          });
+          setStatusMessage(
+            `Loaded ${res.items.length} more item${res.items.length === 1 ? "" : "s"}.`
+          );
+        } else {
+          setResult(res);
+          setLoadedItems(res.items);
+          setSelectedKeys(new Set());
+          setBrokenThumbKeys(new Set());
+          setHandoffTitleHint(null);
+
+          // Align format/quality with source engine
+          if (res.engineId === "gallery-dl") {
+            setFormatChoice("original");
+            setQualityKey("original");
+          } else {
+            setFormatChoice((prev) => {
+              const nextFmt = prev === "original" ? "mp4" : prev;
+              setQualityKey((prevQ) =>
+                coerceQualityKeyForFormat(nextFmt, prevQ, null)
+              );
+              return nextFmt;
+            });
+          }
+
+          setStatusMessage(
+            `Loaded ${res.items.length} item${res.items.length === 1 ? "" : "s"} from ${res.platform}.`
+          );
+        }
+      } catch (err) {
+        if (seq !== requestSeqRef.current) return;
+        setError(parseInvokeError(err));
+      } finally {
+        if (seq === requestSeqRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [tauriAvailable]
+  );
+
+  // Consume pendingExploreHandoff from Home immediately
+  useEffect(() => {
+    if (!pendingExploreHandoff) return;
+    const { url, titleHint, platformId, autoRun } = pendingExploreHandoff;
+    const inferredPlatform =
+      platformId ?? (url ? inferExplorePlatformFromUrl(url) : "all");
+    setSelectedPlatform(inferredPlatform);
+    setHandoffTitleHint(titleHint ?? null);
+    setError(null);
+    clearExploreHandoff();
+
+    if (url.trim() && autoRun !== false) {
+      setUrlInput(url);
+      void runExploreSource(url, 1, false);
+    } else {
+      setUrlInput(url);
+      setResult(null);
+      setLoadedItems([]);
+      setSelectedKeys(new Set());
+      requestAnimationFrame(() => urlInputRef.current?.focus());
+    }
+  }, [clearExploreHandoff, pendingExploreHandoff, runExploreSource]);
+
+  const activePlatformMeta = useMemo(
+    () =>
+      selectedPlatform === "all"
+        ? null
+        : EXPLORE_PLATFORMS.find((p) => p.id === selectedPlatform) ?? null,
+    [selectedPlatform]
+  );
+
+  const handlePaste = useCallback(async () => {
+    try {
+      let raw = "";
+      if (tauriAvailable) {
+        raw = await invoke<string>("read_clipboard_text");
+      }
+      if (!raw.trim() && navigator.clipboard?.readText) {
+        raw = await navigator.clipboard.readText();
+      }
+      const normalized = normalizePastedUrlText(raw);
+      if (normalized) {
+        setUrlInput(normalized);
+        setError(null);
+      }
+    } catch {
+      // Ignore clipboard failure and focus input
+    } finally {
+      urlInputRef.current?.focus();
+    }
+  }, [tauriAvailable]);
+
+  function handleSubmitExplore(e: React.FormEvent) {
+    e.preventDefault();
+    void runExploreSource(urlInput, 1, false);
+  }
+
+  function handleLoadMore() {
+    if (!result || loading || loadingMore) return;
+    const nextStart = result.pageStart + result.pageSize;
+    const queryUrl = result.resolvedSourceUrl || result.sourceUrl;
+    void runExploreSource(queryUrl, nextStart, true);
+  }
+
+  function handleFormatChange(nextVal: string) {
+    const nextFormat = nextVal as FormatChoice;
+    setFormatChoice(nextFormat);
+    setQualityKey((prevQ) =>
+      coerceQualityKeyForFormat(nextFormat, prevQ, formatMediaContext)
+    );
+  }
+
+  function toggleItemSelection(key: string) {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }
+
+  function handleSelectAll() {
+    setSelectedKeys(new Set(loadedItems.map(getItemKey)));
+  }
+
+  function handleClearSelection() {
+    setSelectedKeys(new Set());
+  }
+
+  const selectedItems = useMemo(
+    () => loadedItems.filter((item) => selectedKeys.has(getItemKey(item))),
+    [loadedItems, selectedKeys]
+  );
+
+  async function handleDownloadSelected() {
+    if (!result || selectedItems.length === 0) return;
+
+    let targetDir = downloadsDir;
+    if (!targetDir.trim() && tauriAvailable) {
+      const picked = await browseDownloadsDir();
+      if (!picked) return;
+      targetDir = picked;
+    }
+
+    const added = enqueueExploreItems({
+      sourceUrl: result.sourceUrl,
+      platform: result.platform,
+      items: selectedItems,
+      formatChoice,
+      qualityKey,
+      outputDir: targetDir || undefined,
+    });
+
+    if (added > 0) {
+      setStatusMessage(
+        `Queued ${added} item${added === 1 ? "" : "s"} for download.`
+      );
+      setSelectedKeys(new Set());
+    } else {
+      setStatusMessage("Selected items are already queued or downloading.");
+    }
+  }
+
+  // Match active/recent Explore queue items to rendered Explore cards
+  const queueItemByExploreId = useMemo(() => {
+    const map = new Map<string, BatchQueueItem>();
+    if (!result) return map;
+
+    for (const q of queueItems) {
+      if (q.sourceType !== "explore" || !q.exploreItemId) continue;
+      if (
+        q.exploreSourceUrl === result.sourceUrl ||
+        q.exploreSourceUrl === result.resolvedSourceUrl
+      ) {
+        map.set(q.exploreItemId, q);
+      }
+    }
+    return map;
+  }, [queueItems, result]);
+
+  const exploreQueueStats = useMemo(() => {
+    const exploreQueued = queueItems.filter((q) => q.sourceType === "explore");
+    let active = 0;
+    let completed = 0;
+    let failed = 0;
+    for (const q of exploreQueued) {
+      if (
+        q.downloadState === "queued" ||
+        q.downloadState === "downloading"
+      ) {
+        active++;
+      } else if (q.downloadState === "completed") {
+        completed++;
+      } else if (q.downloadState === "failed") {
+        failed++;
+      }
+    }
+    return {
+      total: exploreQueued.length,
+      active,
+      completed,
+      failed,
+    };
+  }, [queueItems]);
+
+  const rangeSummary = useMemo(() => {
+    if (!result) return "";
+    const count = loadedItems.length;
+    if (count === 0) return "Showing 0 items";
+    if (result.totalCount != null && result.totalCount > 0) {
+      return `Showing 1–${count} of ${result.totalCount}`;
+    }
+    return `Showing ${count} item${count === 1 ? "" : "s"}`;
+  }, [loadedItems.length, result]);
+
+  return (
+    <div className="explore-page">
+      <header className="explore-header">
+        <div className="explore-header-copy">
+          <h1 className="explore-hero-title">
+            {activePlatformMeta
+              ? activePlatformMeta.sectionTitle
+              : "Explore Channels, Playlists & Galleries"}
+          </h1>
+          <p className="explore-hero-subtitle">
+            {activePlatformMeta
+              ? activePlatformMeta.sectionHint
+              : "Browse platforms, analyze channels, playlists, boards & galleries, and queue selected media."}
+          </p>
+        </div>
+
+        <div className="explore-header-actions">
+          {selectedPlatform !== "all" && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setSelectedPlatform("all");
+                setResult(null);
+                setLoadedItems([]);
+                setError(null);
+              }}
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              <span>All Platforms</span>
+            </button>
+          )}
+          {result && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => void runExploreSource(result.sourceUrl, 1, false)}
+              disabled={loading || loadingMore}
+            >
+              <RefreshCw
+                size={14}
+                className={loading ? "explore-spin" : undefined}
+                aria-hidden="true"
+              />
+              <span>Refresh</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      {!tauriAvailable && (
+        <div className="explore-preview-notice" role="status">
+          <span>
+            <strong>Browser Visual Preview Mode:</strong> Source extraction
+            requires the Tauri desktop runtime (run <code>START_DEV.bat</code> or
+            the desktop app).
+          </span>
+        </div>
+      )}
+
+      {/* Source URL Intake Card */}
+      <section className="panel explore-intake-panel" aria-label="Source URL">
+        <form className="explore-url-form" onSubmit={handleSubmitExplore}>
+          <div className="explore-url-shell">
+            <Link2 size={16} className="explore-url-icon" aria-hidden="true" />
+            <input
+              ref={urlInputRef}
+              id={urlInputId}
+              type="text"
+              inputMode="url"
+              className="explore-url-input"
+              value={urlInput}
+              onChange={(e) => {
+                const next = e.target.value;
+                setUrlInput(next);
+                if (next.trim()) {
+                  const detected = inferExplorePlatformFromUrl(next);
+                  if (detected !== "all") {
+                    setSelectedPlatform(detected);
+                  }
+                }
+              }}
+              onPaste={(e) => {
+                const raw = e.clipboardData.getData("text");
+                if (raw && /[\r\n]/.test(raw)) {
+                  e.preventDefault();
+                  setUrlInput(normalizePastedUrlText(raw));
+                  setError(null);
+                }
+              }}
+              placeholder={
+                activePlatformMeta?.placeholder ??
+                "Paste a URL (channel, playlist, profile, board, or gallery)..."
+              }
+              disabled={loading}
+            />
+
+            {urlInput && (
+              <button
+                type="button"
+                className="explore-icon-clear-btn"
+                onClick={() => {
+                  setUrlInput("");
+                  setError(null);
+                  urlInputRef.current?.focus();
+                }}
+                aria-label="Clear source URL"
+                title="Clear"
+                disabled={loading}
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="explore-paste-btn"
+              onClick={() => void handlePaste()}
+              disabled={loading}
+              aria-label="Paste URL from clipboard"
+            >
+              <ClipboardPaste size={14} aria-hidden="true" />
+              <span>Paste</span>
+            </button>
+          </div>
+
+          <button
+            type="submit"
+            className="btn btn-primary explore-submit-btn"
+            disabled={loading || !urlInput.trim()}
+          >
+            {loading ? (
+              <Loader2 size={15} className="explore-spin" aria-hidden="true" />
+            ) : (
+              <Sparkles size={15} aria-hidden="true" />
+            )}
+            <span>{loading ? "Exploring..." : "Analyze"}</span>
+          </button>
+        </form>
+      </section>
+
+      {/* Platforms Directory (8 Supported Highlight Cards + Active Platform Section) */}
+      {!loading && !result && (
+        <section className="explore-platforms-section" aria-label="Platforms">
+          <div className="explore-platforms-head">
+            <h2>Platforms</h2>
+            {activePlatformMeta && (
+              <span className="badge badge-kind">
+                {activePlatformMeta.name} Section Active
+              </span>
+            )}
+          </div>
+
+          <div className="explore-platforms-grid">
+            {EXPLORE_PLATFORMS.map((plat) => {
+              const isSelected = selectedPlatform === plat.id;
+              const FallbackIcon = plat.fallbackIcon;
+              return (
+                <button
+                  key={plat.id}
+                  type="button"
+                  className={`explore-platform-tile ${plat.cardClass} ${
+                    isSelected ? "is-selected" : ""
+                  }`}
+                  onClick={() => {
+                    setSelectedPlatform(plat.id);
+                    setError(null);
+                    urlInputRef.current?.focus();
+                  }}
+                >
+                  <div className="explore-platform-icon" aria-hidden="true">
+                    {plat.pngSrc ? (
+                      <img src={plat.pngSrc} alt="" />
+                    ) : FallbackIcon ? (
+                      <div
+                        className="explore-platform-fallback"
+                        style={{ background: plat.tileBg }}
+                      >
+                        <FallbackIcon size={24} strokeWidth={2.2} />
+                      </div>
+                    ) : null}
+                  </div>
+                  <strong>{plat.name}</strong>
+                  <small>{plat.subtitle}</small>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Active Explore Queue Summary */}
+      {exploreQueueStats.total > 0 && (
+        <div className="explore-activity-bar" role="status" aria-live="polite">
+          <div className="explore-activity-copy">
+            <strong>Explore Downloads:</strong>
+            <div className="explore-activity-stats">
+              {exploreQueueStats.active > 0 && (
+                <span className="badge badge-kind">
+                  {exploreQueueStats.active} active
+                </span>
+              )}
+              {exploreQueueStats.completed > 0 && (
+                <span className="badge badge-ok">
+                  {exploreQueueStats.completed} completed
+                </span>
+              )}
+              {exploreQueueStats.failed > 0 && (
+                <span className="badge badge-err">
+                  {exploreQueueStats.failed} failed
+                </span>
+              )}
+              {statusMessage && <span>{statusMessage}</span>}
+            </div>
+          </div>
+
+          {onNavigate && (
+            <button
+              type="button"
+              className="btn btn-primary explore-mini-btn"
+              onClick={() => onNavigate("downloads")}
+            >
+              <span>View in Downloads</span>
+              <ArrowRight size={13} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {!exploreQueueStats.total && statusMessage && (
+        <div className="visually-hidden" role="status" aria-live="polite">
+          {statusMessage}
+        </div>
+      )}
+
+      {/* Error Banner */}
+      {error && (
+        <div className="error-box" role="alert">
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <AlertTriangle size={16} aria-hidden="true" />
+            <strong>
+              [{error.category}] {error.summary}
+            </strong>
+            {error.exitCode != null && <span>(exit {error.exitCode})</span>}
+          </div>
+          {error.rawDetail && (
+            <div className="mono" style={{ marginTop: 4 }}>
+              {error.rawDetail}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Initial Loading State */}
+      {loading && (
+        <section className="panel" aria-label="Loading source items">
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              marginBottom: 14,
+            }}
+          >
+            <Loader2 size={16} className="explore-spin" aria-hidden="true" />
+            <span>
+              Fetching items
+              {handoffTitleHint ? ` from "${handoffTitleHint}"` : ""}...
+            </span>
+          </div>
+          <div className="explore-loading-grid" aria-hidden="true">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div key={idx} className="explore-skeleton-card" />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Loaded Source Banner, Selection Toolbar & Items */}
+      {!loading && result && (
+        <>
+          <section
+            className="panel explore-source-banner"
+            aria-label="Source Details"
+          >
+            <div className="explore-source-top">
+              <div className="explore-source-thumb">
+                {result.thumbnailUrl ? (
+                  <img src={result.thumbnailUrl} alt={result.title} />
+                ) : result.engineId === "gallery-dl" ? (
+                  <ImageIcon size={28} aria-hidden="true" />
+                ) : (
+                  <Film size={28} aria-hidden="true" />
+                )}
+              </div>
+
+              <div className="explore-source-meta">
+                <div className="explore-source-badges">
+                  <span className="badge badge-ok">{result.platform}</span>
+                  <span className="badge badge-kind">
+                    {formatSourceKindLabel(result.sourceKind)}
+                  </span>
+                  <span className="badge">{result.engineId}</span>
+                  <span className="badge">{rangeSummary}</span>
+                </div>
+
+                <h2 className="explore-source-title">{result.title}</h2>
+
+                <div className="explore-source-subline">
+                  {result.uploader && (
+                    <span>
+                      By <strong>{result.uploader}</strong>
+                    </span>
+                  )}
+                  {result.resolvedSourceUrl &&
+                    result.resolvedSourceUrl !== result.sourceUrl && (
+                      <span className="mono" title={result.resolvedSourceUrl}>
+                        Tab: {result.resolvedSourceUrl}
+                      </span>
+                    )}
+                </div>
+
+                {result.description && (
+                  <p className="explore-source-desc" title={result.description}>
+                    {result.description}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {result.warnings.length > 0 && (
+              <div className="warn-box explore-source-warnings">
+                <strong>Source Warnings:</strong>
+                {result.warnings.map((w, idx) => (
+                  <div key={idx} className="mono">
+                    {w}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Toolbar */}
+          <section
+            className="explore-toolbar"
+            aria-label="Selection and Download Options"
+          >
+            <div className="explore-toolbar-group">
+              <button
+                type="button"
+                className="btn"
+                onClick={handleSelectAll}
+                disabled={loadedItems.length === 0}
+              >
+                Select All ({loadedItems.length})
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={handleClearSelection}
+                disabled={selectedKeys.size === 0}
+              >
+                Clear Selection
+              </button>
+              <span className="badge badge-kind">
+                {selectedKeys.size} selected
+              </span>
+
+              <div
+                className="explore-view-toggle"
+                role="group"
+                aria-label="Items layout mode"
+              >
+                <button
+                  type="button"
+                  className={`explore-view-btn ${
+                    viewMode === "grid" ? "is-active" : ""
+                  }`}
+                  onClick={() => setViewMode("grid")}
+                  aria-label="Grid view"
+                  aria-pressed={viewMode === "grid"}
+                  title="Grid view"
+                >
+                  <LayoutGrid size={15} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className={`explore-view-btn ${
+                    viewMode === "list" ? "is-active" : ""
+                  }`}
+                  onClick={() => setViewMode("list")}
+                  aria-label="List view"
+                  aria-pressed={viewMode === "list"}
+                  title="List view"
+                >
+                  <List size={15} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            <div className="explore-toolbar-controls">
+              <div className="explore-select-wrap">
+                <ThemedSelect
+                  value={formatChoice}
+                  options={formatSelectOptions}
+                  onChange={handleFormatChange}
+                  ariaLabel="Download format"
+                  disabled={result.engineId === "gallery-dl"}
+                />
+              </div>
+
+              <div className="explore-select-wrap is-quality">
+                <ThemedSelect
+                  value={qualityKey}
+                  options={qualitySelectOptions}
+                  onChange={setQualityKey}
+                  ariaLabel="Download quality"
+                  disabled={result.engineId === "gallery-dl"}
+                />
+              </div>
+
+              <div
+                className="explore-folder-pill"
+                title={downloadsDir || "No folder selected"}
+              >
+                <FolderOpen size={14} aria-hidden="true" />
+                <span className="explore-folder-path">
+                  {downloadsDir || "Default Downloads"}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                className="btn"
+                onClick={() => void browseDownloadsDir()}
+                disabled={!tauriAvailable}
+              >
+                Browse
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void handleDownloadSelected()}
+                disabled={selectedItems.length === 0}
+              >
+                <Download size={15} aria-hidden="true" />
+                <span>Download Selected ({selectedItems.length})</span>
+              </button>
+            </div>
+          </section>
+
+          {/* Items Grid / List */}
+          {loadedItems.length === 0 ? (
+            <div className="explore-empty-state">
+              <h2>No downloadable items found on this page</h2>
+              <p>
+                The source returned 0 entries. Try a direct channel{" "}
+                <code>/videos</code> tab, playlist URL, or another board.
+              </p>
+            </div>
+          ) : (
+            <div
+              className={
+                viewMode === "grid"
+                  ? "explore-items-grid"
+                  : "explore-items-list"
+              }
+            >
+              {loadedItems.map((item) => {
+                const key = getItemKey(item);
+                const checkboxId = `explore-item-${key.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+                const isSelected = selectedKeys.has(key);
+                const durationLabel = formatDuration(item.durationSeconds);
+                const viewsLabel = formatViewCount(item.viewCount);
+                const showThumb =
+                  Boolean(item.thumbnailUrl) && !brokenThumbKeys.has(key);
+                const queueItem = queueItemByExploreId.get(item.id);
+                const isGalleryFallback =
+                  item.mediaKind === "image" || item.engineId === "gallery-dl";
+
+                const progressPercent =
+                  queueItem?.downloadState === "completed"
+                    ? 100
+                    : queueItem?.progress?.percent ?? null;
+
+                return (
+                  <article
+                    key={key}
+                    className={`explore-item-card ${
+                      isSelected ? "is-selected" : ""
+                    } ${viewMode === "list" ? "is-list" : ""}`}
+                  >
+                    <div className="explore-item-media">
+                      <label
+                        htmlFor={checkboxId}
+                        className="explore-item-check-label"
+                        title={`Select ${item.title}`}
+                      >
+                        <input
+                          id={checkboxId}
+                          type="checkbox"
+                          className="explore-item-checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleItemSelection(key)}
+                          aria-label={`Select ${item.title}`}
+                        />
+                      </label>
+
+                      <button
+                        type="button"
+                        className="explore-item-thumb-btn"
+                        onClick={() => toggleItemSelection(key)}
+                        tabIndex={-1}
+                        aria-hidden="true"
+                      >
+                        {showThumb ? (
+                          <img
+                            src={item.thumbnailUrl!}
+                            alt=""
+                            loading="lazy"
+                            className="explore-item-thumb"
+                            onError={() => {
+                              setBrokenThumbKeys((prev) => {
+                                const next = new Set(prev);
+                                next.add(key);
+                                return next;
+                              });
+                            }}
+                          />
+                        ) : (
+                          <div className="explore-item-fallback">
+                            {isGalleryFallback ? (
+                              <ImageIcon size={26} aria-hidden="true" />
+                            ) : (
+                              <Film size={26} aria-hidden="true" />
+                            )}
+                          </div>
+                        )}
+                      </button>
+
+                      <span className="explore-item-index-badge">
+                        #{item.index}
+                      </span>
+
+                      {item.ext && (
+                        <span className="explore-item-ext-badge">
+                          {item.ext}
+                        </span>
+                      )}
+
+                      {durationLabel && (
+                        <span className="explore-item-corner-badge">
+                          {durationLabel}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="explore-item-body">
+                      <label
+                        htmlFor={checkboxId}
+                        className="explore-item-title-label"
+                      >
+                        <h3 className="explore-item-title" title={item.title}>
+                          {item.title}
+                        </h3>
+                      </label>
+
+                      <div className="explore-item-meta">
+                        {item.uploader && (
+                          <span
+                            className="explore-item-meta-piece"
+                            title={item.uploader}
+                          >
+                            <User size={12} aria-hidden="true" />
+                            <span>{item.uploader}</span>
+                          </span>
+                        )}
+                        {item.publishedAt && (
+                          <span className="explore-item-meta-piece">
+                            <Calendar size={12} aria-hidden="true" />
+                            <span>{item.publishedAt}</span>
+                          </span>
+                        )}
+                        {viewsLabel && (
+                          <span className="explore-item-meta-piece">
+                            <Eye size={12} aria-hidden="true" />
+                            <span>{viewsLabel}</span>
+                          </span>
+                        )}
+                      </div>
+
+                      {queueItem && (
+                        <div className="explore-item-transfer">
+                          <div className="explore-item-transfer-head">
+                            <span
+                              className={`badge ${getQueueBadgeClass(queueItem)}`}
+                            >
+                              {queueItem.downloadState === "completed" && (
+                                <CheckCircle2 size={11} aria-hidden="true" />
+                              )}
+                              <span>{formatQueueStateLabel(queueItem)}</span>
+                            </span>
+
+                            <div className="explore-item-transfer-actions">
+                              {(queueItem.downloadState === "queued" ||
+                                queueItem.downloadState === "downloading") && (
+                                <button
+                                  type="button"
+                                  className="btn btn-danger explore-mini-btn"
+                                  onClick={() => cancelItem(queueItem.id)}
+                                >
+                                  <X size={12} aria-hidden="true" />
+                                  <span>Cancel</span>
+                                </button>
+                              )}
+
+                              {(queueItem.downloadState === "failed" ||
+                                queueItem.downloadState === "cancelled") && (
+                                <button
+                                  type="button"
+                                  className="btn explore-mini-btn"
+                                  onClick={() => retryItem(queueItem.id)}
+                                >
+                                  <RotateCcw size={12} aria-hidden="true" />
+                                  <span>Retry</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <progress
+                            className={`explore-progress ${
+                              queueItem.downloadState === "completed"
+                                ? "is-completed"
+                                : queueItem.downloadState === "failed"
+                                ? "is-failed"
+                                : ""
+                            }`.trim()}
+                            max={100}
+                            value={
+                              queueItem.downloadState === "completed"
+                                ? 100
+                                : queueItem.downloadState === "failed" ||
+                                  queueItem.downloadState === "cancelled"
+                                ? 0
+                                : progressPercent ?? undefined
+                            }
+                            aria-label={`Download progress for ${item.title}`}
+                          />
+
+                          <div className="explore-transfer-caption">
+                            <span>
+                              {queueItem.downloadState === "failed"
+                                ? queueItem.error?.summary ?? "Download failed"
+                                : queueItem.downloadState === "completed"
+                                ? queueItem.completedFile
+                                  ? formatBytes(queueItem.completedFile.sizeBytes)
+                                  : "Completed"
+                                : queueItem.progress?.message ??
+                                  "Waiting in queue"}
+                            </span>
+                            <span>
+                              {progressPercent != null
+                                ? `${progressPercent.toFixed(0)}%`
+                                : ""}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Pagination */}
+          {result.hasMore && (
+            <div className="explore-pagination">
+              <button
+                type="button"
+                className="btn"
+                onClick={handleLoadMore}
+                disabled={loadingMore || loading}
+              >
+                {loadingMore ? (
+                  <Loader2
+                    size={15}
+                    className="explore-spin"
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <span>
+                  {loadingMore ? "Loading More..." : "Load More"}
+                </span>
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

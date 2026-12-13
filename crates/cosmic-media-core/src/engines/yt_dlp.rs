@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::{Child, Command};
 use tokio::sync::watch;
 
 use crate::discovery::executable_parent_dir;
@@ -347,6 +349,163 @@ fn now_unix_iso_fallback() -> String {
     format!("unix:{secs}")
 }
 
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+/// Waits until `cancel_rx` receives `true`; if the sender is dropped, pends forever without spinning.
+pub(crate) async fn wait_for_cancel(cancel_rx: &mut watch::Receiver<bool>) {
+    loop {
+        if *cancel_rx.borrow() {
+            return;
+        }
+        match cancel_rx.changed().await {
+            Ok(()) => {
+                if *cancel_rx.borrow() {
+                    return;
+                }
+            }
+            Err(_) => {
+                std::future::pending::<()>().await;
+            }
+        }
+    }
+}
+
+/// Terminates a spawned engine process and all of its descendant workers (e.g. PyInstaller child & ffmpeg)
+/// so file handles on `.part` / output files are released before returning from pause/cancel.
+pub(crate) async fn kill_process_tree(child: &mut Child) {
+    #[cfg(windows)]
+    if let Some(pid) = child.id() {
+        let mut tk = Command::new("taskkill.exe");
+        tk.args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW);
+        let _ = tk.status().await;
+    }
+    let _ = child.kill().await;
+    let _ = child.wait().await;
+}
+
+pub fn build_download_format_args(request: &DownloadRequest) -> Result<Vec<String>, EngineError> {
+    let mut args = Vec::new();
+
+    if request.extract_audio_only {
+        args.push("-x".to_string());
+        if let Some(fmt) = request
+            .audio_format
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            args.push("--audio-format".to_string());
+            args.push(fmt.to_string());
+        }
+        if let Some(q) = request
+            .audio_quality
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            args.push("--audio-quality".to_string());
+            args.push(q.to_string());
+        }
+        return Ok(args);
+    }
+
+    let target_container = request
+        .container
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("mp4");
+
+    match target_container {
+        "mp4" | "webm" | "mkv" => {}
+        other => {
+            return Err(EngineError::new(
+                ErrorCategory::ProcessFailed,
+                Some(EngineId::YtDlp),
+                None,
+                format!("Unsupported output container '{other}'."),
+                "Container must be one of: mp4, webm, mkv",
+                true,
+            ));
+        }
+    }
+
+    if let Some(fmt_id) = request
+        .format_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        args.push("-f".to_string());
+        let selector = match target_container {
+            "mp4" => format!("{fmt_id}+bestaudio[ext=m4a]/{fmt_id}+bestaudio/{fmt_id}"),
+            "webm" => format!(
+                "{fmt_id}+bestaudio[acodec~='^(opus|vorbis)']/{fmt_id}+bestaudio[ext=webm]/{fmt_id}"
+            ),
+            "mkv" => format!("{fmt_id}+bestaudio/{fmt_id}"),
+            _ => unreachable!(),
+        };
+        args.push(selector);
+        args.push("--merge-output-format".to_string());
+        args.push(target_container.to_string());
+    } else if let Some(h) = request.max_height {
+        args.push("-f".to_string());
+        match target_container {
+            "mp4" => {
+                args.push(format!(
+                    "bv*[height<={h}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<={h}][ext=mp4]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/b"
+                ));
+                args.push("--merge-output-format".to_string());
+                args.push("mp4".to_string());
+            }
+            "webm" => {
+                args.push(format!(
+                    "bv*[height<={h}][vcodec~='^(vp0?8|vp0?9|av01)']+ba[acodec~='^(opus|vorbis)']/bv*[height<={h}][ext=webm]+ba[ext=webm]/bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/b"
+                ));
+                args.push("--recode-video".to_string());
+                args.push("webm".to_string());
+            }
+            "mkv" => {
+                args.push(format!("bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/b"));
+                args.push("--merge-output-format".to_string());
+                args.push("mkv".to_string());
+            }
+            _ => unreachable!(),
+        }
+    } else {
+        args.push("-f".to_string());
+        match target_container {
+            "mp4" => {
+                args.push(
+                    "bv*[vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b".to_string(),
+                );
+                args.push("--merge-output-format".to_string());
+                args.push("mp4".to_string());
+            }
+            "webm" => {
+                args.push(
+                    "bv*[vcodec~='^(vp0?8|vp0?9|av01)']+ba[acodec~='^(opus|vorbis)']/bv*[ext=webm]+ba[ext=webm]/bv*+ba/b".to_string(),
+                );
+                args.push("--recode-video".to_string());
+                args.push("webm".to_string());
+            }
+            "mkv" => {
+                args.push("bv*+ba/b".to_string());
+                args.push("--merge-output-format".to_string());
+                args.push("mkv".to_string());
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    Ok(args)
+}
+
 pub async fn download<F>(
     yt_dlp_exe: &Path,
     ffmpeg_exe: Option<&Path>,
@@ -360,10 +519,21 @@ pub async fn download<F>(
 where
     F: FnMut(DownloadProgress) + Send,
 {
+    if *cancel_rx.borrow() {
+        return Err(EngineError::new(
+            ErrorCategory::Cancelled,
+            Some(EngineId::YtDlp),
+            None,
+            "Download cancelled by user.",
+            "Cancelled before launch",
+            true,
+        ));
+    }
+
+    let format_args = build_download_format_args(request)?;
     let output_template = output_dir.join("%(title).120B [%(id)s].%(ext)s");
     let mut args = vec![
         "--newline".to_string(),
-        "--no-playlist".to_string(),
         "--progress-template".to_string(),
         "COSMIC_PROG:%(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s".to_string(),
         "--print".to_string(),
@@ -371,6 +541,18 @@ where
         "-o".to_string(),
         output_template.to_string_lossy().into_owned(),
     ];
+
+    if let Some(items) = request
+        .playlist_items
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        args.push("--playlist-items".to_string());
+        args.push(items.to_string());
+    } else {
+        args.push("--no-playlist".to_string());
+    }
 
     if let Some(rt) = format_js_runtime_arg(node_exe) {
         args.push("--js-runtimes".to_string());
@@ -386,27 +568,7 @@ where
         args.push("--write-thumbnail".to_string());
     }
 
-    if request.extract_audio_only {
-        args.push("-x".to_string());
-        if let Some(fmt) = &request.audio_format {
-            args.push("--audio-format".to_string());
-            args.push(fmt.clone());
-        }
-    } else if let Some(fmt_id) = &request.format_id {
-        if !fmt_id.trim().is_empty() {
-            // Pair video format with bestaudio in case the chosen format is video-only.
-            args.push("-f".to_string());
-            args.push(format!("{fmt_id}+bestaudio[ext=m4a]/{fmt_id}+bestaudio/{fmt_id}"));
-            args.push("--merge-output-format".to_string());
-            args.push("mp4".to_string());
-        }
-    } else {
-        args.push("-f".to_string());
-        args.push("bv*+ba/b".to_string());
-        args.push("--merge-output-format".to_string());
-        args.push("mp4".to_string());
-    }
-
+    args.extend(format_args);
     args.push(request.source_url.clone());
 
     let mut child = build_safe_command(yt_dlp_exe, &args).spawn().map_err(|e| {
@@ -456,19 +618,16 @@ where
 
     loop {
         tokio::select! {
-            changed = cancel_rx.changed() => {
-                if changed.is_ok() && *cancel_rx.borrow() {
-                    let _ = child.kill().await;
-                    let _ = child.wait().await;
-                    return Err(EngineError::new(
-                        ErrorCategory::Cancelled,
-                        Some(EngineId::YtDlp),
-                        None,
-                        "Download cancelled by user.",
-                        "Cancelled via cancel_download",
-                        true,
-                    ));
-                }
+            _ = wait_for_cancel(&mut cancel_rx) => {
+                kill_process_tree(&mut child).await;
+                return Err(EngineError::new(
+                    ErrorCategory::Cancelled,
+                    Some(EngineId::YtDlp),
+                    None,
+                    "Download cancelled by user.",
+                    "Cancelled via cancel_download",
+                    true,
+                ));
             }
             next = stdout_lines.next_line() => {
                 match next {
@@ -483,7 +642,11 @@ where
                                 stream_index += 1;
                             }
                             on_progress(prog);
-                        } else if line.contains("[Merger]") || line.contains("[ExtractAudio]") {
+                        } else if line.contains("[Merger]")
+                            || line.contains("[ExtractAudio]")
+                            || line.contains("[VideoConvertor]")
+                            || line.contains("[VideoRemuxer]")
+                        {
                             on_progress(DownloadProgress {
                                 job_id: request.job_id.clone(),
                                 engine_id: EngineId::YtDlp,
@@ -652,5 +815,90 @@ mod tests {
         assert_eq!(p.total_bytes, Some(129024));
         assert!((p.percent.unwrap() - 50.0).abs() < 0.1);
         assert_eq!(p.eta_seconds, Some(2));
+    }
+
+    #[test]
+    fn builds_container_safe_format_args() {
+        let base = DownloadRequest::default();
+
+        // Default (mp4, Best)
+        let args = build_download_format_args(&base).unwrap();
+        assert_eq!(
+            args,
+            vec![
+                "-f",
+                "bv*[vcodec^=avc1]+ba[ext=m4a]/bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b",
+                "--merge-output-format",
+                "mp4",
+            ]
+        );
+
+        // MP4 with max_height
+        let mp4_1080 = DownloadRequest {
+            container: Some("mp4".into()),
+            max_height: Some(1080),
+            ..Default::default()
+        };
+        let args = build_download_format_args(&mp4_1080).unwrap();
+        assert_eq!(args[0], "-f");
+        assert!(args[1].contains("height<=1080"));
+        assert!(args[1].contains("vcodec^=avc1"));
+        assert_eq!(args[2], "--merge-output-format");
+        assert_eq!(args[3], "mp4");
+
+        // WebM with max_height uses --recode-video webm fallback safety
+        let webm_720 = DownloadRequest {
+            container: Some("webm".into()),
+            max_height: Some(720),
+            ..Default::default()
+        };
+        let args = build_download_format_args(&webm_720).unwrap();
+        assert_eq!(args[0], "-f");
+        assert!(args[1].contains("height<=720"));
+        assert!(args[1].contains("vp0?8|vp0?9|av01"));
+        assert_eq!(args[2], "--recode-video");
+        assert_eq!(args[3], "webm");
+
+        // WebM with explicit native format_id uses --merge-output-format webm
+        let webm_fmt = DownloadRequest {
+            container: Some("webm".into()),
+            format_id: Some("248".into()),
+            ..Default::default()
+        };
+        let args = build_download_format_args(&webm_fmt).unwrap();
+        assert_eq!(
+            args[1],
+            "248+bestaudio[acodec~='^(opus|vorbis)']/248+bestaudio[ext=webm]/248"
+        );
+        assert_eq!(args[2], "--merge-output-format");
+        assert_eq!(args[3], "webm");
+
+        // MKV best
+        let mkv = DownloadRequest {
+            container: Some("mkv".into()),
+            ..Default::default()
+        };
+        let args = build_download_format_args(&mkv).unwrap();
+        assert_eq!(args, vec!["-f", "bv*+ba/b", "--merge-output-format", "mkv"]);
+
+        // Audio extraction with quality
+        let audio = DownloadRequest {
+            extract_audio_only: true,
+            audio_format: Some("mp3".into()),
+            audio_quality: Some("320K".into()),
+            ..Default::default()
+        };
+        let args = build_download_format_args(&audio).unwrap();
+        assert_eq!(
+            args,
+            vec!["-x", "--audio-format", "mp3", "--audio-quality", "320K"]
+        );
+
+        // Invalid container rejected
+        let invalid = DownloadRequest {
+            container: Some("avi".into()),
+            ..Default::default()
+        };
+        assert!(build_download_format_args(&invalid).is_err());
     }
 }

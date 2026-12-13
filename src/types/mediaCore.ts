@@ -1,5 +1,5 @@
 /**
- * Cosmic Media Core — Standardized Frontend TypeScript Contracts (Phase 1A)
+ * Cosmic Media Core — Standardized Frontend TypeScript Contracts
  *
  * Mirrors `crates/cosmic-media-core` Rust structs so the frontend stays
  * capability-driven and engine-independent.
@@ -107,6 +107,9 @@ export interface DownloadRequest {
   formatId: string | null;
   extractAudioOnly: boolean;
   audioFormat: "mp3" | "m4a" | "opus" | "flac" | null;
+  container?: "mp4" | "webm" | "mkv" | null;
+  maxHeight?: number | null;
+  audioQuality?: string | null;
   includeThumbnail: boolean;
   includeSubtitles: boolean;
   playlistItems: string | null;
@@ -197,4 +200,112 @@ export interface StorageReport {
   externalEngines: EngineStorageEntry[];
   availableDiskBytes: number | null;
   totalDiskBytes: number | null;
+}
+
+/* --- Explore Multi-Source Contracts (R4) --- */
+
+export type ExploreSourceKind =
+  | "playlist"
+  | "channel"
+  | "profile"
+  | "board"
+  | "gallery"
+  | "collection";
+
+export interface ExploreRequest {
+  url: string;
+  pageStart?: number;
+  pageSize?: number;
+}
+
+export interface ExploreItem {
+  id: string;
+  index: number;
+  title: string;
+  url: string;
+  postUrl?: string | null;
+  mediaKind: MediaKind;
+  engineId: EngineId;
+  durationSeconds: number | null;
+  thumbnailUrl: string | null;
+  uploader: string | null;
+  publishedAt: string | null;
+  viewCount: number | null;
+  ext: string | null;
+}
+
+export interface ExploreSourceResult {
+  sourceUrl: string;
+  resolvedSourceUrl: string;
+  sourceKind: ExploreSourceKind;
+  platform: string;
+  extractorKey: string | null;
+  engineId: EngineId;
+  title: string;
+  uploader: string | null;
+  description: string | null;
+  thumbnailUrl: string | null;
+  totalCount: number | null;
+  pageStart: number;
+  pageSize: number;
+  hasMore: boolean;
+  items: ExploreItem[];
+  warnings: string[];
+}
+
+export type ExplorePlatformId =
+  | "all"
+  | "youtube"
+  | "instagram"
+  | "x"
+  | "pinterest"
+  | "tiktok"
+  | "reddit"
+  | "vimeo"
+  | "soundcloud";
+
+export interface ExploreHandoff {
+  url: string;
+  titleHint?: string;
+  platformId?: ExplorePlatformId;
+  autoRun?: boolean;
+}
+
+/* --- Downloads Folder Scanning Contracts (R5) --- */
+
+export type DownloadCategory =
+  | "video"
+  | "image"
+  | "audio"
+  | "archive"
+  | "other";
+
+export interface DownloadedMediaItem {
+  id: string;
+  filePath: string;
+  fileName: string;
+  extension: string;
+  category: DownloadCategory;
+  sizeBytes: number;
+  modifiedAtMs: number;
+  createdAtMs: number;
+  thumbnailPath: string | null;
+  previewSupported: boolean;
+}
+
+export interface CategoryCounts {
+  all: number;
+  video: number;
+  image: number;
+  audio: number;
+  archive: number;
+  other: number;
+}
+
+export interface DownloadsScanResult {
+  folderPath: string;
+  totalCount: number;
+  totalSizeBytes: number;
+  counts: CategoryCounts;
+  items: DownloadedMediaItem[];
 }

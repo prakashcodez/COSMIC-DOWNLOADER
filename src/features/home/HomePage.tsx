@@ -2,50 +2,69 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
+  AlertTriangle,
   ArrowRight,
-  CheckCircle,
-  ClipboardText,
-  ClockCounterClockwise,
-  DownloadSimple,
-  FilmStrip,
+  CheckCircle2,
+  Clipboard,
+  Clock,
+  Compass,
+  Download,
+  ExternalLink,
+  Film,
   Folder,
   FolderOpen,
-  Lightning,
-  LinkSimple,
-  MusicNotes,
+  Image as ImageIcon,
+  Link2,
+  ListPlus,
+  Loader2,
+  Music,
+  Pause,
+  Play,
+  RotateCcw,
   ShieldCheck,
-  Sparkle,
-  Warning,
+  Sparkles,
+  Trash2,
   X,
-} from "@phosphor-icons/react";
+  Zap,
+} from "lucide-react";
 import heroDark from "../../assets/hero-astronaut-dark.png";
 import heroLight from "../../assets/hero-astronaut-light.png";
 import { PlatformCards } from "../../components/PlatformCards";
+import {
+  ThemedSelect,
+  type ThemedSelectOption,
+} from "../../components/ui/ThemedSelect";
 import type { AppRoute } from "../../components/layout/TopBar";
+import {
+  buildDownloadRequestFields,
+  coerceFormatForMedia,
+  coerceQualityKeyForFormat,
+  getDefaultFormatForMedia,
+  getFormatOptions,
+  getQualityOptionsForFormat,
+  type FormatChoice,
+} from "../../lib/formatOptions";
 import type { ResolvedTheme } from "../../lib/theme";
+import {
+  detectPlatformHint,
+  extractUrlsFromText,
+  isValidHttpUrl,
+  looksLikeCollectionUrl,
+  normalizePastedUrlText,
+} from "../../lib/urlUtils";
+import {
+  useDownloadQueue,
+  type BatchQueueItem,
+} from "../../state/downloadQueue";
 import type {
   CompletedFile,
   DownloadProgress,
   DownloadRequest,
   EngineDiscoveryReport,
   EngineError,
-  FormatOption,
+  ExplorePlatformId,
   MediaInfo,
-  StorageReport,
 } from "../../types/mediaCore";
-
-const RECENT_STORAGE_KEY = "cosmic_downloader_recent_files";
-
-interface RecentDownloadEntry extends CompletedFile {
-  thumbnailUrl?: string | null;
-}
-
-function isTauriRuntime(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    "__TAURI_INTERNALS__" in (window as unknown as Record<string, unknown>)
-  );
-}
 
 function formatBytes(bytes: number | null | undefined): string {
   if (bytes == null) return "—";
@@ -101,33 +120,53 @@ function parseInvokeError(err: unknown): EngineError {
   };
 }
 
-function loadRecentFiles(): RecentDownloadEntry[] {
-  try {
-    const raw = localStorage.getItem(RECENT_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.slice(0, 8) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveRecentFiles(items: RecentDownloadEntry[]): void {
-  try {
-    localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(items.slice(0, 8)));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-interface QualityButtonOption {
-  key: string;
+function getBatchStatusBadge(item: BatchQueueItem): {
   label: string;
-  formatId: string | null;
-  sizeBytes: number | null;
+  className: string;
+} {
+  switch (item.downloadState) {
+    case "completed":
+      return { label: "Completed", className: "badge badge-ok" };
+    case "failed":
+      return { label: "Failed", className: "badge badge-err" };
+    case "cancelled":
+      return { label: "Cancelled", className: "badge badge-warn" };
+    case "paused":
+      return { label: "Paused", className: "badge badge-warn" };
+    case "downloading":
+      return { label: "Downloading", className: "badge badge-accent" };
+    case "queued":
+      return { label: "Queued", className: "badge badge-accent" };
+    default:
+      break;
+  }
+
+  switch (item.analysisState) {
+    case "analyzing":
+      return { label: "Analyzing", className: "badge badge-accent" };
+    case "pending":
+      return { label: "Pending", className: "badge" };
+    case "error":
+      return { label: "Failed", className: "badge badge-err" };
+    case "ready":
+      return { label: "Ready", className: "badge badge-ok" };
+  }
 }
 
-type AudioModeChoice = "video_audio" | "video_only" | "audio_only";
+function renderMediaTypeIcon(item: BatchQueueItem) {
+  if (item.isCollection) return <Compass size={16} aria-hidden="true" />;
+  if (item.formatChoice === "audio_only" || item.mediaInfo?.kind === "audio") {
+    return <Music size={16} aria-hidden="true" />;
+  }
+  if (
+    item.formatChoice === "original" ||
+    item.engineId === "gallery-dl" ||
+    item.mediaInfo?.kind === "image"
+  ) {
+    return <ImageIcon size={16} aria-hidden="true" />;
+  }
+  return <Film size={16} aria-hidden="true" />;
+}
 
 interface HomePageProps {
   resolvedTheme: ResolvedTheme;
@@ -142,139 +181,338 @@ export function HomePage({
   onRefreshDiscovery,
   onNavigate,
 }: HomePageProps) {
-  const tauriAvailable = isTauriRuntime();
+  const {
+    tauriAvailable,
+    downloadsDir,
+    setDownloadsDir,
+    browseDownloadsDir,
+    items: batchItems,
+    recentDownloads,
+    recordCompletedFile,
+    handoffToExplore,
+    addUrlsToBatch,
+    analyzeItem,
+    toggleSelectItem,
+    setAllSelected,
+    setItemFormat,
+    setItemQuality,
+    applyFormatToSelected,
+    startItem,
+    startSelected,
+    startAll,
+    pauseItem,
+    pauseAll,
+    resumeItem,
+    cancelItem,
+    cancelActive,
+    retryItem,
+    removeItem,
+    clearCompleted,
+  } = useDownloadQueue();
+
   const urlInputRef = useRef<HTMLInputElement | null>(null);
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
+  const activeJobIdRef = useRef<string | null>(null);
+
   const [urlInput, setUrlInput] = useState("");
-  const [outputDir, setOutputDir] = useState("");
   const [inspecting, setInspecting] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [mediaInfo, setMediaInfo] = useState<MediaInfo | null>(null);
-  const [audioMode, setAudioMode] = useState<AudioModeChoice>("video_audio");
-  const [selectedQualityKey, setSelectedQualityKey] = useState<string>("best");
-  const [audioFormat, setAudioFormat] = useState<"mp3" | "m4a" | "opus" | "flac">("mp3");
+  const [singleFormat, setSingleFormat] = useState<FormatChoice>("mp4");
+  const [singleQualityKey, setSingleQualityKey] = useState<string>("best");
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
   const [completed, setCompleted] = useState<CompletedFile | null>(null);
-  const [recentFiles, setRecentFiles] = useState<RecentDownloadEntry[]>(loadRecentFiles);
   const [error, setError] = useState<EngineError | null>(null);
+  const [batchFeedback, setBatchFeedback] = useState<string | null>(null);
 
+  // Bulk toolbar format/quality state
+  const [bulkFormat, setBulkFormat] = useState<FormatChoice>("mp4");
+  const [bulkQualityKey, setBulkQualityKey] = useState<string>("best");
+
+  activeJobIdRef.current = activeJobId;
+
+  // Listen to progress events strictly for the active single-item download
   useEffect(() => {
     if (!tauriAvailable) return;
-
-    invoke<StorageReport>("get_storage_report")
-      .then((st) => {
-        if (!outputDir && st.paths.defaultDownloadsDir) {
-          setOutputDir(st.paths.defaultDownloadsDir);
-        }
-      })
-      .catch(() => {
-        // Ignore initial storage read failure
-      });
-
     const unlistenPromise = listen<DownloadProgress>(
       "cosmic://download-progress",
       (event) => {
-        setProgress(event.payload);
+        if (
+          activeJobIdRef.current &&
+          event.payload.jobId === activeJobIdRef.current
+        ) {
+          setProgress(event.payload);
+        }
       }
     );
-
     return () => {
       unlistenPromise.then((unlisten) => unlisten());
     };
   }, [tauriAvailable]);
 
-  const supportsAudioExtraction = useMemo(() => {
-    if (!mediaInfo || !discovery) return false;
-    const eng = discovery.engines.find((e) => e.engineId === mediaInfo.engineId);
-    const ffmpegReady = discovery.engines.some(
-      (e) => e.engineId === "ffmpeg" && e.ready
-    );
-    return Boolean(eng?.supportsAudioExtraction && ffmpegReady);
-  }, [mediaInfo, discovery]);
+  // Keep native indeterminate checkbox state synced
+  const selectedCount = useMemo(
+    () => batchItems.filter((item) => item.selected).length,
+    [batchItems]
+  );
+  const allSelected =
+    batchItems.length > 0 && selectedCount === batchItems.length;
+  const someSelected = selectedCount > 0 && selectedCount < batchItems.length;
 
-  const qualityButtons = useMemo<QualityButtonOption[]>(() => {
-    if (!mediaInfo) return [];
-    const candidates = mediaInfo.formats.filter((f: FormatOption) => {
-      if (audioMode === "video_only") {
-        return f.kind === "video_only" || f.kind === "video+audio";
-      }
-      return f.kind === "video+audio" || f.kind === "video_only";
-    });
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someSelected;
+    }
+  }, [someSelected]);
 
-    const byHeight = new Map<number, FormatOption>();
-    for (const fmt of candidates) {
-      if (!fmt.height) continue;
-      const existing = byHeight.get(fmt.height);
-      if (!existing) {
-        byHeight.set(fmt.height, fmt);
-        continue;
+  // URL analysis & collection detection
+  const extractedInputUrls = useMemo(
+    () => extractUrlsFromText(urlInput),
+    [urlInput]
+  );
+  const trimmedInput = urlInput.trim();
+  const singleCandidateUrl =
+    extractedInputUrls.length === 1 ? extractedInputUrls[0] : trimmedInput;
+  const inputLooksLikeCollection =
+    extractedInputUrls.length <= 1 && looksLikeCollectionUrl(singleCandidateUrl);
+  const mediaInfoIsCollection = Boolean(
+    mediaInfo &&
+      (mediaInfo.kind === "playlist" ||
+        mediaInfo.kind === "gallery" ||
+        mediaInfo.items.length > 1)
+  );
+  const showExploreHandoff = inputLooksLikeCollection || mediaInfoIsCollection;
+
+  const detectedHeroPlatform = useMemo(() => {
+    if (mediaInfo) return `${mediaInfo.platform} · ${mediaInfo.engineId}`;
+    if (singleCandidateUrl && isValidHttpUrl(singleCandidateUrl)) {
+      return `${detectPlatformHint(singleCandidateUrl)} detected`;
+    }
+    if (extractedInputUrls.length > 1) {
+      return `${extractedInputUrls.length} URLs ready for Batch`;
+    }
+    return "Auto-detect Platform";
+  }, [extractedInputUrls.length, mediaInfo, singleCandidateUrl]);
+
+  // Single-item linked <ThemedSelect> options
+  const singleFormatOptions = useMemo<ThemedSelectOption[]>(
+    () =>
+      getFormatOptions(mediaInfo).map((opt) => ({
+        value: opt.value,
+        label: opt.label,
+        description: opt.description,
+      })),
+    [mediaInfo]
+  );
+
+  const singleQualityOptions = useMemo<ThemedSelectOption[]>(
+    () =>
+      getQualityOptionsForFormat(singleFormat, mediaInfo).map((opt) => ({
+        value: opt.key,
+        label: opt.label,
+        description: opt.description,
+        badge: opt.sizeBytes != null ? formatBytes(opt.sizeBytes) : undefined,
+      })),
+    [mediaInfo, singleFormat]
+  );
+
+  // Bulk toolbar linked <ThemedSelect> options
+  const bulkFormatOptions = useMemo<ThemedSelectOption[]>(
+    () =>
+      getFormatOptions(null).map((opt) => ({
+        value: opt.value,
+        label: opt.label,
+        description: opt.description,
+      })),
+    []
+  );
+
+  const bulkQualityOptions = useMemo<ThemedSelectOption[]>(
+    () =>
+      getQualityOptionsForFormat(bulkFormat, null).map((opt) => ({
+        value: opt.key,
+        label: opt.label,
+        description: opt.description,
+      })),
+    [bulkFormat]
+  );
+
+  // Batch counts for toolbar enablement
+  const batchStats = useMemo(() => {
+    let active = 0;
+    let completedCount = 0;
+    let clearable = 0;
+    let startable = 0;
+    let selectedStartable = 0;
+    let pausable = 0;
+
+    for (const item of batchItems) {
+      if (
+        item.downloadState === "downloading" ||
+        item.downloadState === "queued"
+      ) {
+        active++;
+        pausable++;
       }
-      const fmtScore = (fmt.kind === "video+audio" ? 2 : 0) + (fmt.ext === "mp4" ? 1 : 0);
-      const exScore =
-        (existing.kind === "video+audio" ? 2 : 0) + (existing.ext === "mp4" ? 1 : 0);
-      if (fmtScore > exScore) {
-        byHeight.set(fmt.height, fmt);
+      if (item.downloadState === "paused") {
+        active++;
+      }
+      if (item.downloadState === "completed") {
+        completedCount++;
+        clearable++;
+      }
+      if (item.downloadState === "cancelled") {
+        clearable++;
+      }
+      const canStart =
+        !item.isCollection &&
+        (item.downloadState === "idle" ||
+          item.downloadState === "paused" ||
+          item.downloadState === "failed" ||
+          item.downloadState === "cancelled");
+      if (canStart) {
+        startable++;
+        if (item.selected) selectedStartable++;
       }
     }
 
-    const sortedHeights = Array.from(byHeight.entries()).sort((a, b) => b[0] - a[0]);
-    const buttons: QualityButtonOption[] = [
-      {
-        key: "best",
-        label: "Best",
-        formatId: null,
-        sizeBytes: null,
-      },
-    ];
+    return {
+      active,
+      completedCount,
+      clearable,
+      startable,
+      selectedStartable,
+      pausable,
+    };
+  }, [batchItems]);
 
-    for (const [height, fmt] of sortedHeights) {
-      const label =
-        height >= 2160
-          ? "4K (2160p)"
-          : height >= 1440
-          ? "1440p"
-          : `${height}p`;
-      buttons.push({
-        key: String(height),
-        label,
-        formatId: fmt.formatId,
-        sizeBytes: fmt.filesizeBytes,
-      });
+  const ffmpegReady = useMemo(
+    () =>
+      Boolean(
+        discovery?.engines.some((e) => e.engineId === "ffmpeg" && e.ready)
+      ),
+    [discovery]
+  );
+
+  function handleUrlPaste(e: React.ClipboardEvent<HTMLInputElement>) {
+    const raw = e.clipboardData.getData("text");
+    if (!raw) return;
+    if (/[\r\n]/.test(raw)) {
+      e.preventDefault();
+      const normalized = normalizePastedUrlText(raw);
+      const inputEl = e.currentTarget;
+      const start = inputEl.selectionStart ?? urlInput.length;
+      const end = inputEl.selectionEnd ?? urlInput.length;
+      const prefix = urlInput.slice(0, start);
+      const suffix = urlInput.slice(end);
+      const needsLeadSpace = prefix.length > 0 && !/\s$/.test(prefix);
+      const needsTrailSpace = suffix.length > 0 && !/^\s/.test(suffix);
+      const combined =
+        prefix +
+        (needsLeadSpace ? " " : "") +
+        normalized +
+        (needsTrailSpace ? " " : "") +
+        suffix;
+      setUrlInput(combined.replace(/\s{2,}/g, " ").trim());
+      setError(null);
+      setBatchFeedback(null);
     }
-
-    return buttons;
-  }, [mediaInfo, audioMode]);
+  }
 
   async function handlePasteClipboard() {
     try {
+      let raw = "";
       if (tauriAvailable) {
-        const text = await invoke<string>("read_clipboard_text");
-        if (text && text.trim()) {
-          setUrlInput(text.trim());
-          setError(null);
-          urlInputRef.current?.focus();
-          return;
-        }
+        raw = await invoke<string>("read_clipboard_text");
       }
-      const text = await navigator.clipboard.readText();
-      if (text.trim()) {
-        setUrlInput(text.trim());
+      if (!raw || !raw.trim()) {
+        raw = await navigator.clipboard.readText();
+      }
+      const normalized = normalizePastedUrlText(raw);
+      if (normalized) {
+        setUrlInput(normalized);
         setError(null);
+        setBatchFeedback(null);
       }
+      urlInputRef.current?.focus();
     } catch {
       urlInputRef.current?.focus();
     }
   }
 
-  function handleSelectPlatform(hintUrl: string) {
-    if (hintUrl && !urlInput.trim()) {
-      setUrlInput(hintUrl);
+  function handleSelectPlatform(platformId: ExplorePlatformId) {
+    handoffToExplore(
+      { url: "", platformId, autoRun: false },
+      () => onNavigate("explore")
+    );
+  }
+
+  function handleMoveCollectionToExplore(url: string, titleHint?: string) {
+    setUrlInput("");
+    setMediaInfo(null);
+    setCompleted(null);
+    setProgress(null);
+    setError(null);
+    setBatchFeedback(null);
+    handoffToExplore(
+      { url, titleHint, autoRun: true },
+      () => onNavigate("explore")
+    );
+  }
+
+  function handleAddToBatch() {
+    setError(null);
+    const urls = extractUrlsFromText(urlInput);
+    if (urls.length === 0) {
+      setBatchFeedback(
+        "Enter or paste one or more valid http:// or https:// URLs to add to the batch queue."
+      );
+      urlInputRef.current?.focus();
+      return;
     }
-    urlInputRef.current?.focus();
+
+    const { addedCount, skippedDuplicates } = addUrlsToBatch(urls);
+    setUrlInput("");
+    if (addedCount > 0 && skippedDuplicates > 0) {
+      setBatchFeedback(
+        `Added ${addedCount} item${addedCount === 1 ? "" : "s"} to batch (${skippedDuplicates} duplicate${skippedDuplicates === 1 ? "" : "s"} skipped).`
+      );
+    } else if (addedCount > 0) {
+      setBatchFeedback(
+        `Added ${addedCount} item${addedCount === 1 ? "" : "s"} to batch queue.`
+      );
+    } else {
+      setBatchFeedback(
+        `All ${skippedDuplicates} URL${skippedDuplicates === 1 ? " is" : "s are"} already in the batch queue.`
+      );
+    }
   }
 
   async function handleAnalyze(e: React.FormEvent) {
     e.preventDefault();
+    setError(null);
+    setBatchFeedback(null);
+
+    if (extractedInputUrls.length > 1) {
+      handleAddToBatch();
+      return;
+    }
+
+    const targetUrl = singleCandidateUrl;
+    if (!isValidHttpUrl(targetUrl)) {
+      setError({
+        category: "invalid_url",
+        engineId: null,
+        exitCode: null,
+        summary: "Enter a valid http:// or https:// media URL.",
+        rawDetail: targetUrl || "Empty URL input.",
+        recoverable: true,
+      });
+      urlInputRef.current?.focus();
+      return;
+    }
+
     if (!tauriAvailable) {
       setError({
         category: "missing_dependency",
@@ -282,23 +520,24 @@ export function HomePage({
         exitCode: null,
         summary:
           "Browser preview cannot invoke local Rust engines. Launch the desktop app or START_DEV.bat to analyze URLs.",
-        rawDetail: "window.__TAURI_INTERNALS__ is not present in browser preview.",
+        rawDetail:
+          "window.__TAURI_INTERNALS__ is not present in browser preview.",
         recoverable: true,
       });
       return;
     }
 
     setInspecting(true);
-    setError(null);
     setMediaInfo(null);
     setCompleted(null);
     setProgress(null);
 
     try {
-      const info = await invoke<MediaInfo>("inspect_url", { url: urlInput });
+      const info = await invoke<MediaInfo>("inspect_url", { url: targetUrl });
       setMediaInfo(info);
-      setAudioMode(info.kind === "audio" ? "audio_only" : "video_audio");
-      setSelectedQualityKey("best");
+      const nextFormat = getDefaultFormatForMedia(info);
+      setSingleFormat(nextFormat);
+      setSingleQualityKey(coerceQualityKeyForFormat(nextFormat, "best", info));
     } catch (err) {
       setError(parseInvokeError(err));
     } finally {
@@ -306,23 +545,47 @@ export function HomePage({
     }
   }
 
+  function handleSingleFormatChange(value: string) {
+    const nextFormat = coerceFormatForMedia(value as FormatChoice, mediaInfo);
+    setSingleFormat(nextFormat);
+    setSingleQualityKey((prev) =>
+      coerceQualityKeyForFormat(nextFormat, prev, mediaInfo)
+    );
+  }
+
+  function handleBulkFormatChange(value: string) {
+    const nextFormat = value as FormatChoice;
+    setBulkFormat(nextFormat);
+    setBulkQualityKey((prev) =>
+      coerceQualityKeyForFormat(nextFormat, prev, null)
+    );
+  }
+
   async function handleBrowseFolder() {
     if (!tauriAvailable) return;
     try {
-      const picked = await invoke<string | null>("pick_download_folder", {
-        defaultDir: outputDir || null,
-      });
-      if (picked) {
-        setOutputDir(picked);
-      }
+      await browseDownloadsDir();
     } catch (err) {
       setError(parseInvokeError(err));
     }
   }
 
-  async function handleDownload() {
+  async function handleSingleDownload() {
     if (!mediaInfo || !tauriAvailable) return;
-    const jobId = `job-${Date.now()}`;
+    if (!downloadsDir.trim()) {
+      setError({
+        category: "invalid_url",
+        engineId: mediaInfo.engineId,
+        exitCode: null,
+        summary: "Select a destination folder before downloading.",
+        rawDetail: "downloadsDir is empty.",
+        recoverable: true,
+      });
+      return;
+    }
+
+    const jobId = `job-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    activeJobIdRef.current = jobId;
     setActiveJobId(jobId);
     setDownloading(true);
     setError(null);
@@ -340,18 +603,23 @@ export function HomePage({
       message: "Starting engine process...",
     });
 
-    const chosenQuality = qualityButtons.find((q) => q.key === selectedQualityKey);
-    const chosenFormatId =
-      audioMode === "audio_only" ? null : chosenQuality?.formatId ?? null;
+    const fields = buildDownloadRequestFields(
+      singleFormat,
+      singleQualityKey,
+      mediaInfo
+    );
 
     const request: DownloadRequest = {
       jobId,
       engineId: mediaInfo.engineId,
       sourceUrl: mediaInfo.sourceUrl,
-      outputDir,
-      formatId: chosenFormatId,
-      extractAudioOnly: audioMode === "audio_only",
-      audioFormat: audioMode === "audio_only" ? audioFormat : null,
+      outputDir: downloadsDir,
+      formatId: fields.formatId,
+      extractAudioOnly: fields.extractAudioOnly,
+      audioFormat: fields.audioFormat,
+      container: fields.container,
+      maxHeight: fields.maxHeight,
+      audioQuality: fields.audioQuality,
       includeThumbnail: true,
       includeSubtitles: false,
       playlistItems: null,
@@ -360,26 +628,18 @@ export function HomePage({
     try {
       const result = await invoke<CompletedFile>("start_download", { request });
       setCompleted(result);
-      const entry: RecentDownloadEntry = {
-        ...result,
-        thumbnailUrl: mediaInfo.thumbnailUrl,
-      };
-      const updated = [
-        entry,
-        ...recentFiles.filter((r) => r.filePath !== result.filePath),
-      ].slice(0, 8);
-      setRecentFiles(updated);
-      saveRecentFiles(updated);
+      recordCompletedFile(result, mediaInfo.thumbnailUrl, mediaInfo.sourceUrl);
       onRefreshDiscovery();
     } catch (err) {
       setError(parseInvokeError(err));
     } finally {
       setDownloading(false);
+      activeJobIdRef.current = null;
       setActiveJobId(null);
     }
   }
 
-  async function handleCancel() {
+  async function handleCancelSingle() {
     if (!activeJobId || !tauriAvailable) return;
     try {
       await invoke("cancel_download", { jobId: activeJobId });
@@ -388,10 +648,19 @@ export function HomePage({
     }
   }
 
-  async function handleOpenFolder(targetPath: string) {
+  async function handleShowInFolder(targetPath: string) {
     if (!tauriAvailable) return;
     try {
-      await invoke("open_in_explorer", { path: targetPath });
+      await invoke("show_in_folder", { path: targetPath });
+    } catch (err) {
+      setError(parseInvokeError(err));
+    }
+  }
+
+  async function handleOpenWithDefaultApp(targetPath: string) {
+    if (!tauriAvailable) return;
+    try {
+      await invoke("open_with_default_app", { path: targetPath });
     } catch (err) {
       setError(parseInvokeError(err));
     }
@@ -410,7 +679,10 @@ export function HomePage({
       )}
 
       {/* Seamless Unboxed Cosmic Blue Astronaut Hero */}
-      <section className="home-hero-seamless" aria-label="Analyze and Download Media">
+      <section
+        className="home-hero-seamless"
+        aria-label="Analyze and Download Media"
+      >
         <img
           src={resolvedTheme === "light" ? heroLight : heroDark}
           alt=""
@@ -425,22 +697,34 @@ export function HomePage({
               Download <span className="accent">anything.</span>
             </h1>
 
-            <form className="hero-url-form" onSubmit={handleAnalyze}>
+            <form
+              className="hero-url-form"
+              onSubmit={handleAnalyze}
+              aria-label="Media URL intake"
+            >
               <div className="url-input-shell">
-                <LinkSimple
-                  size={18}
+                <Link2
+                  size={17}
                   className="url-bar-icon"
                   aria-hidden="true"
                 />
                 <input
                   ref={urlInputRef}
                   className="url-bar-input"
-                  type="url"
+                  type="text"
+                  inputMode="url"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="go"
                   value={urlInput}
-                  onChange={(e) => setUrlInput(e.target.value)}
-                  placeholder="Paste a URL (YouTube, Instagram, X, Pinterest, etc.)"
-                  aria-label="Media URL"
-                  required
+                  onChange={(e) => {
+                    setUrlInput(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  onPaste={handleUrlPaste}
+                  placeholder="Paste one or more URLs (YouTube, X, Pinterest, Instagram...)"
+                  aria-label="Media URL or multi-URL list"
                 />
 
                 {urlInput && (
@@ -450,6 +734,8 @@ export function HomePage({
                     onClick={() => {
                       setUrlInput("");
                       setError(null);
+                      setBatchFeedback(null);
+                      urlInputRef.current?.focus();
                     }}
                     title="Clear URL"
                     aria-label="Clear URL"
@@ -462,41 +748,105 @@ export function HomePage({
                   type="button"
                   className="paste-cta-btn"
                   onClick={handlePasteClipboard}
-                  title="Paste link from clipboard"
+                  title="Paste link(s) from clipboard"
                   aria-label="Paste from clipboard"
                 >
-                  <ClipboardText size={15} weight="duotone" />
+                  <Clipboard size={14} />
                   <span>Paste</span>
                 </button>
               </div>
 
-              <div className="hero-analyze-row">
+              <div className="hero-url-actions">
+                <button
+                  type="button"
+                  className="btn hero-batch-btn"
+                  onClick={handleAddToBatch}
+                  disabled={!urlInput.trim()}
+                  title="Add URL(s) to the parallel batch queue below"
+                >
+                  <ListPlus size={16} />
+                  <span>Add to Batch</span>
+                </button>
+
                 <button
                   type="submit"
                   className="btn btn-primary hero-analyze-btn"
                   disabled={inspecting || downloading || !urlInput.trim()}
                 >
-                  <Sparkle size={16} weight="fill" />
+                  {inspecting ? (
+                    <Loader2 size={16} className="spin-icon" aria-hidden="true" />
+                  ) : (
+                    <Sparkles size={16} aria-hidden="true" />
+                  )}
                   <span>{inspecting ? "Analyzing..." : "Analyze"}</span>
                 </button>
               </div>
             </form>
 
+            {showExploreHandoff && (
+              <div className="collection-handoff-banner" role="region" aria-label="Collection detected">
+                <div className="collection-handoff-copy">
+                  <Compass
+                    size={18}
+                    className="collection-handoff-icon"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <strong>Channel, Playlist, Board or Gallery Detected</strong>
+                    <span>
+                      Browse items, preview thumbnails, and select what to
+                      download in Explore.
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() =>
+                    handleMoveCollectionToExplore(
+                      mediaInfoIsCollection && mediaInfo
+                        ? mediaInfo.sourceUrl
+                        : singleCandidateUrl,
+                      mediaInfoIsCollection && mediaInfo?.title
+                        ? mediaInfo.title
+                        : undefined
+                    )
+                  }
+                >
+                  <Compass size={15} />
+                  <span>Move to Explore</span>
+                  <ArrowRight size={14} />
+                </button>
+              </div>
+            )}
+
+            {batchFeedback && (
+              <div className="hero-status-note" role="status" aria-live="polite">
+                <span>{batchFeedback}</span>
+                <button
+                  type="button"
+                  className="url-clear-btn"
+                  onClick={() => setBatchFeedback(null)}
+                  aria-label="Dismiss batch status"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            )}
+
             <div className="hero-badges-row">
               <span className="hero-pill pill-blue">
-                <Lightning size={13} weight="fill" />
-                <span>
-                  {mediaInfo
-                    ? `${mediaInfo.platform} · ${mediaInfo.engineId}`
-                    : "Auto-detect Platform"}
-                </span>
+                <Zap size={13} aria-hidden="true" />
+                <span>{detectedHeroPlatform}</span>
               </span>
               <span className="hero-pill pill-green">
-                <CheckCircle size={13} weight="fill" />
-                <span>Find Best Quality</span>
+                <CheckCircle2 size={13} aria-hidden="true" />
+                <span>
+                  {ffmpegReady ? "FFmpeg Mux & Audio Ready" : "Best Quality"}
+                </span>
               </span>
               <span className="hero-pill pill-amber">
-                <ShieldCheck size={13} weight="fill" />
+                <ShieldCheck size={13} aria-hidden="true" />
                 <span>Safe &amp; Local Download</span>
               </span>
             </div>
@@ -504,7 +854,7 @@ export function HomePage({
             {error && (
               <div className="error-box" role="alert" style={{ marginTop: 2 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <Warning size={16} weight="fill" />
+                  <AlertTriangle size={16} aria-hidden="true" />
                   <strong>
                     [{error.category}] {error.summary}
                   </strong>
@@ -522,15 +872,41 @@ export function HomePage({
       </section>
 
       <div className="home-content-band">
-        {/* Dynamic Inspection & Button-Based Quality Selection Card */}
+        {/* Single-Item Inspection & Linked <ThemedSelect> Download Card */}
         {mediaInfo && (
           <section className="panel media-card" aria-label="Inspected Media">
+            <div className="media-card-header">
+              <div className="media-badges">
+                <span className="badge badge-ok">{mediaInfo.platform}</span>
+                <span className="badge">{mediaInfo.engineId}</span>
+                <span className="badge">{mediaInfo.kind}</span>
+                <span className="badge">
+                  {mediaInfo.formats.length} detected streams
+                </span>
+              </div>
+              <button
+                type="button"
+                className="url-clear-btn"
+                onClick={() => {
+                  setMediaInfo(null);
+                  setCompleted(null);
+                  setProgress(null);
+                }}
+                title="Close inspected media card"
+                aria-label="Close inspected media card"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
             <div className="media-card-top">
               <div className="media-thumb-wrap">
                 {mediaInfo.thumbnailUrl ? (
                   <img src={mediaInfo.thumbnailUrl} alt={mediaInfo.title} />
+                ) : mediaInfo.engineId === "gallery-dl" ? (
+                  <ImageIcon size={32} aria-hidden="true" />
                 ) : (
-                  <FilmStrip size={32} />
+                  <Film size={32} aria-hidden="true" />
                 )}
                 {mediaInfo.durationSeconds != null && (
                   <span className="media-duration-badge">
@@ -540,184 +916,156 @@ export function HomePage({
               </div>
 
               <div className="media-details">
-                <div className="media-badges">
-                  <span className="badge badge-ok">{mediaInfo.platform}</span>
-                  <span className="badge">{mediaInfo.engineId}</span>
-                  <span className="badge">{mediaInfo.kind}</span>
-                  <span className="badge">
-                    {mediaInfo.formats.length} detected streams
-                  </span>
-                </div>
-
                 <h2 className="media-title">{mediaInfo.title}</h2>
                 <div className="media-meta-line">
                   {mediaInfo.uploader ? `By ${mediaInfo.uploader} · ` : ""}
-                  Duration: {formatDuration(mediaInfo.durationSeconds)}
+                  {mediaInfo.durationSeconds != null
+                    ? `Duration: ${formatDuration(mediaInfo.durationSeconds)}`
+                    : `Engine: ${mediaInfo.engineId}`}
                 </div>
 
-                <div className="media-controls">
-                  {mediaInfo.engineId === "yt-dlp" && (
-                    <div className="selector-block">
-                      <span className="selector-label">Format &amp; Audio</span>
-                      <div
-                        className="pill-selector-group"
-                        role="group"
-                        aria-label="Format and audio selection"
-                      >
-                        <button
-                          type="button"
-                          className={`choice-pill ${
-                            audioMode === "video_audio" ? "is-selected" : ""
-                          }`}
-                          onClick={() => setAudioMode("video_audio")}
-                          disabled={downloading}
-                        >
-                          <FilmStrip size={14} />
-                          <span>Video + Audio</span>
-                        </button>
-                        <button
-                          type="button"
-                          className={`choice-pill ${
-                            audioMode === "video_only" ? "is-selected" : ""
-                          }`}
-                          onClick={() => setAudioMode("video_only")}
-                          disabled={downloading}
-                        >
-                          <span>Video Only (No Audio)</span>
-                        </button>
-                        <button
-                          type="button"
-                          className={`choice-pill ${
-                            audioMode === "audio_only" ? "is-selected" : ""
-                          }`}
-                          onClick={() => setAudioMode("audio_only")}
-                          disabled={downloading || !supportsAudioExtraction}
-                          title={
-                            supportsAudioExtraction
-                              ? "Extract audio track with FFmpeg"
-                              : "Requires FFmpeg"
-                          }
-                        >
-                          <MusicNotes size={14} />
-                          <span>Audio Only</span>
-                        </button>
+                {mediaInfoIsCollection ? (
+                  <div className="collection-handoff-banner">
+                    <div className="collection-handoff-copy">
+                      <Compass
+                        size={18}
+                        className="collection-handoff-icon"
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <strong>
+                          This URL contains{" "}
+                          {mediaInfo.items.length > 1
+                            ? `${mediaInfo.items.length}+ items`
+                            : `a ${mediaInfo.kind}`}
+                        </strong>
+                        <span>
+                          Open it in Explore to browse and download selected
+                          items cleanly.
+                        </span>
                       </div>
                     </div>
-                  )}
-
-                  {audioMode === "audio_only" ? (
-                    <div className="selector-block">
-                      <span className="selector-label">Audio Format</span>
-                      <div
-                        className="pill-selector-group"
-                        role="group"
-                        aria-label="Audio format selection"
-                      >
-                        {(["mp3", "m4a", "opus", "flac"] as const).map((fmt) => (
-                          <button
-                            key={fmt}
-                            type="button"
-                            className={`choice-pill ${
-                              audioFormat === fmt ? "is-selected" : ""
-                            }`}
-                            onClick={() => setAudioFormat(fmt)}
-                            disabled={downloading}
-                          >
-                            {fmt.toUpperCase()}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="selector-block">
-                      <span className="selector-label">
-                        Available Quality (Detected)
-                      </span>
-                      <div
-                        className="pill-selector-group"
-                        role="group"
-                        aria-label="Available quality selection"
-                      >
-                        {qualityButtons.map((q) => (
-                          <button
-                            key={q.key}
-                            type="button"
-                            className={`choice-pill ${
-                              selectedQualityKey === q.key ? "is-selected" : ""
-                            }`}
-                            onClick={() => setSelectedQualityKey(q.key)}
-                            disabled={downloading}
-                          >
-                            <span>{q.label}</span>
-                            {q.sizeBytes != null && (
-                              <small>{formatBytes(q.sizeBytes)}</small>
-                            )}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="destination-action-row">
-                    <div className="destination-field">
-                      <label
-                        htmlFor="output-dir-input"
-                        className="selector-label"
-                      >
-                        Save To Folder
-                      </label>
-                      <div className="destination-input-wrap">
-                        <input
-                          id="output-dir-input"
-                          className="input"
-                          value={outputDir}
-                          onChange={(e) => setOutputDir(e.target.value)}
-                          placeholder="Select destination folder..."
-                          disabled={downloading}
-                        />
-                        <button
-                          type="button"
-                          className="btn"
-                          onClick={handleBrowseFolder}
-                          disabled={downloading}
-                        >
-                          <FolderOpen size={15} />
-                          <span>Browse</span>
-                        </button>
-                      </div>
-                    </div>
-
                     <button
                       type="button"
                       className="btn btn-primary"
-                      style={{ height: 34, padding: "0 18px" }}
-                      onClick={handleDownload}
-                      disabled={
-                        downloading ||
-                        !outputDir.trim() ||
-                        mediaInfo.engineId !== "yt-dlp"
-                      }
-                      title={
-                        mediaInfo.engineId !== "yt-dlp"
-                          ? "gallery-dl downloads arrive in a later phase"
-                          : "Download and verify with FFprobe"
+                      onClick={() =>
+                        handleMoveCollectionToExplore(
+                          mediaInfo.sourceUrl,
+                          mediaInfo.title
+                        )
                       }
                     >
-                      <DownloadSimple size={16} weight="bold" />
-                      <span>{downloading ? "Downloading..." : "Download"}</span>
+                      <Compass size={15} />
+                      <span>Move to Explore</span>
+                      <ArrowRight size={14} />
                     </button>
-
-                    {downloading && (
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        onClick={handleCancel}
-                      >
-                        Cancel
-                      </button>
-                    )}
                   </div>
-                </div>
+                ) : (
+                  <div className="media-controls">
+                    <div className="media-select-grid">
+                      <div className="selector-block">
+                        <label
+                          htmlFor="single-format-select"
+                          className="selector-label"
+                        >
+                          Format / Container
+                        </label>
+                        <ThemedSelect
+                          id="single-format-select"
+                          value={singleFormat}
+                          options={singleFormatOptions}
+                          onChange={handleSingleFormatChange}
+                          disabled={downloading}
+                          ariaLabel="Format or container"
+                          minMenuWidth={220}
+                        />
+                      </div>
+
+                      <div className="selector-block">
+                        <label
+                          htmlFor="single-quality-select"
+                          className="selector-label"
+                        >
+                          Quality
+                        </label>
+                        <ThemedSelect
+                          id="single-quality-select"
+                          value={singleQualityKey}
+                          options={singleQualityOptions}
+                          onChange={setSingleQualityKey}
+                          disabled={downloading}
+                          ariaLabel="Media quality"
+                          minMenuWidth={240}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="destination-action-row">
+                      <div className="destination-field">
+                        <label
+                          htmlFor="output-dir-input"
+                          className="selector-label"
+                        >
+                          Save To Folder
+                        </label>
+                        <div className="destination-input-wrap">
+                          <input
+                            id="output-dir-input"
+                            className="input"
+                            type="text"
+                            value={downloadsDir}
+                            onChange={(e) => setDownloadsDir(e.target.value)}
+                            placeholder="Select destination folder..."
+                            disabled={downloading}
+                          />
+                          <button
+                            type="button"
+                            className="btn"
+                            onClick={handleBrowseFolder}
+                            disabled={downloading}
+                          >
+                            <FolderOpen size={15} />
+                            <span>Browse</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="single-action-buttons">
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={handleSingleDownload}
+                          disabled={downloading || !downloadsDir.trim()}
+                          title="Download and verify with FFprobe"
+                        >
+                          {downloading ? (
+                            <Loader2
+                              size={15}
+                              className="spin-icon"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Download size={15} aria-hidden="true" />
+                          )}
+                          <span>
+                            {downloading ? "Downloading..." : "Download"}
+                          </span>
+                        </button>
+
+                        {downloading && (
+                          <button
+                            type="button"
+                            className="btn btn-danger"
+                            onClick={handleCancelSingle}
+                          >
+                            <X size={15} />
+                            <span>Cancel</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -734,14 +1082,7 @@ export function HomePage({
 
             {progress && (
               <div>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    gap: 12,
-                    fontSize: 12,
-                  }}
-                >
+                <div className="progress-header-line">
                   <span>
                     Stage: <strong>{progress.stage}</strong>
                     {progress.streamLabel ? ` (${progress.streamLabel})` : ""}
@@ -775,7 +1116,7 @@ export function HomePage({
               <div className="completed-card">
                 <div className="completed-info">
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <CheckCircle size={17} weight="fill" />
+                    <CheckCircle2 size={17} aria-hidden="true" />
                     <strong>
                       Download Verified ({formatBytes(completed.sizeBytes)})
                     </strong>
@@ -789,7 +1130,9 @@ export function HomePage({
                         .map(
                           (s) =>
                             `${s.codecType}: ${s.codecName}${
-                              s.width && s.height ? ` ${s.width}×${s.height}` : ""
+                              s.width && s.height
+                                ? ` ${s.width}×${s.height}`
+                                : ""
                             }`
                         )
                         .join(" | ")}
@@ -797,27 +1140,502 @@ export function HomePage({
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => handleOpenFolder(completed.filePath)}
-                >
-                  <FolderOpen size={15} />
-                  <span>Open Folder</span>
-                </button>
+                <div className="completed-actions">
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => handleOpenWithDefaultApp(completed.filePath)}
+                  >
+                    <ExternalLink size={15} />
+                    <span>Open</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => handleShowInFolder(completed.filePath)}
+                  >
+                    <FolderOpen size={15} />
+                    <span>Show in Folder</span>
+                  </button>
+                </div>
               </div>
             )}
           </section>
         )}
 
-        {/* Unified 3D Folder Platform Cards */}
+        {/* 3D Platform Cards */}
         <PlatformCards onSelectPlatform={handleSelectPlatform} />
 
-        {/* Recently Downloaded (with View All -> Downloads) */}
+        {/* Home Bottom Batch Queue Panel (10-20+ Items Usable) */}
+        <section className="panel batch-panel" aria-label="Batch Download Queue">
+          <div className="section-heading" style={{ marginBottom: 0 }}>
+            <h2>
+              <ListPlus size={18} aria-hidden="true" />
+              <span>Batch Queue</span>
+              {batchItems.length > 0 && (
+                <span className="badge">
+                  {batchItems.length} item{batchItems.length === 1 ? "" : "s"}
+                  {batchStats.active > 0 ? ` · ${batchStats.active} active` : ""}
+                  {batchStats.completedCount > 0
+                    ? ` · ${batchStats.completedCount} done`
+                    : ""}
+                </span>
+              )}
+            </h2>
+
+            <div className="batch-header-meta">
+              <div
+                className="batch-dir-pill"
+                title={downloadsDir || "No destination folder selected"}
+              >
+                <Folder size={13} aria-hidden="true" />
+                <span className="batch-dir-path">
+                  {downloadsDir || "Select destination folder..."}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={handleBrowseFolder}
+              >
+                <FolderOpen size={14} />
+                <span>Browse</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="batch-toolbar">
+            <div className="batch-toolbar-group">
+              <label className="batch-select-all">
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  className="batch-checkbox"
+                  checked={allSelected}
+                  disabled={batchItems.length === 0}
+                  onChange={(e) => setAllSelected(e.target.checked)}
+                />
+                <span>
+                  {selectedCount > 0
+                    ? `${selectedCount} selected`
+                    : "Select All"}
+                </span>
+              </label>
+
+              <div className="batch-bulk-select">
+                <ThemedSelect
+                  size="sm"
+                  value={bulkFormat}
+                  options={bulkFormatOptions}
+                  onChange={handleBulkFormatChange}
+                  disabled={batchItems.length === 0}
+                  ariaLabel="Bulk format for selected items"
+                  minMenuWidth={190}
+                />
+              </div>
+
+              <div className="batch-bulk-quality">
+                <ThemedSelect
+                  size="sm"
+                  value={bulkQualityKey}
+                  options={bulkQualityOptions}
+                  onChange={setBulkQualityKey}
+                  disabled={batchItems.length === 0}
+                  ariaLabel="Bulk quality for selected items"
+                  minMenuWidth={210}
+                />
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={selectedCount === 0}
+                onClick={() => applyFormatToSelected(bulkFormat, bulkQualityKey)}
+              >
+                Apply to Selected
+              </button>
+            </div>
+
+            <div className="batch-toolbar-group">
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                disabled={batchStats.selectedStartable === 0}
+                onClick={startSelected}
+              >
+                <Play size={13} />
+                <span>Start Selected</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={batchStats.startable === 0}
+                onClick={startAll}
+              >
+                <Download size={13} />
+                <span>Start All</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={batchStats.pausable === 0}
+                onClick={pauseAll}
+              >
+                <Pause size={13} />
+                <span>Pause All</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                disabled={batchStats.active === 0}
+                onClick={cancelActive}
+              >
+                <X size={13} />
+                <span>Cancel Active</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={batchStats.clearable === 0}
+                onClick={clearCompleted}
+              >
+                <Trash2 size={13} />
+                <span>Clear Completed</span>
+              </button>
+            </div>
+          </div>
+
+          {batchItems.length === 0 ? (
+            <div className="empty-state">
+              Paste one or more URLs above and click{" "}
+              <strong>Add to Batch</strong> to inspect and download items in
+              parallel (up to 2 concurrent downloads).
+            </div>
+          ) : (
+            <div
+              className="batch-queue-list"
+              role="list"
+              aria-label="Queued download items"
+            >
+              {batchItems.map((item) => {
+                const statusBadge = getBatchStatusBadge(item);
+                const rowFormatOptions: ThemedSelectOption[] = getFormatOptions(
+                  item.mediaInfo
+                ).map((opt) => ({
+                  value: opt.value,
+                  label: opt.label,
+                  description: opt.description,
+                }));
+                const rowQualityOptions: ThemedSelectOption[] =
+                  getQualityOptionsForFormat(
+                    item.formatChoice,
+                    item.mediaInfo
+                  ).map((opt) => ({
+                    value: opt.key,
+                    label: opt.label,
+                    description: opt.description,
+                    badge:
+                      opt.sizeBytes != null
+                        ? formatBytes(opt.sizeBytes)
+                        : undefined,
+                  }));
+
+                const selectorsDisabled =
+                  item.downloadState === "downloading" ||
+                  item.downloadState === "completed" ||
+                  item.analysisState === "analyzing";
+
+                const pct =
+                  item.downloadState === "completed"
+                    ? 100
+                    : item.progress?.percent ?? null;
+
+                const showProgress =
+                  item.downloadState === "downloading" ||
+                  item.downloadState === "paused" ||
+                  (item.downloadState === "completed" && item.progress != null);
+
+                const activeError = item.error ?? item.analysisError;
+
+                return (
+                  <div
+                    key={item.id}
+                    role="listitem"
+                    className={`batch-item-row ${
+                      item.selected ? "is-selected" : ""
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      className="batch-checkbox"
+                      checked={item.selected}
+                      onChange={() => toggleSelectItem(item.id)}
+                      aria-label={`Select ${item.title}`}
+                    />
+
+                    <div className="batch-item-thumb">
+                      {item.thumbnailUrl ? (
+                        <img src={item.thumbnailUrl} alt="" />
+                      ) : (
+                        renderMediaTypeIcon(item)
+                      )}
+                    </div>
+
+                    <div className="batch-item-main">
+                      <div className="batch-item-title-line">
+                        <span className="batch-item-title" title={item.title}>
+                          {item.title}
+                        </span>
+                        <span className="badge">{item.platform}</span>
+                        {item.durationSeconds != null && (
+                          <span className="badge">
+                            {formatDuration(item.durationSeconds)}
+                          </span>
+                        )}
+                      </div>
+
+                      {showProgress ? (
+                        <div className="batch-item-progress">
+                          <div className="batch-item-progress-meta">
+                            <span>
+                              <span className={statusBadge.className}>
+                                {statusBadge.label}
+                              </span>{" "}
+                              {item.progress?.message
+                                ? `· ${item.progress.message}`
+                                : ""}
+                            </span>
+                            <span>
+                              {pct != null ? `${pct.toFixed(1)}%` : "Working..."}
+                              {item.progress?.speedBytesPerSec
+                                ? ` · ${formatBytes(item.progress.speedBytesPerSec)}/s`
+                                : ""}
+                              {item.progress?.etaSeconds != null
+                                ? ` · ETA ${item.progress.etaSeconds}s`
+                                : ""}
+                            </span>
+                          </div>
+                          <div className="batch-progress-track">
+                            <div
+                              className="batch-progress-fill"
+                              style={{ width: `${Math.min(100, pct ?? 0)}%` }}
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="batch-item-subline">
+                          <span className={statusBadge.className}>
+                            {statusBadge.label}
+                          </span>
+                          {item.isCollection && (
+                            <span className="badge badge-accent">
+                              Collection
+                            </span>
+                          )}
+                          <span
+                            className="batch-item-url"
+                            title={activeError?.summary ?? item.url}
+                          >
+                            {activeError ? activeError.summary : item.url}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {item.isCollection ? (
+                      <div className="batch-item-collection-note">
+                        Channel / playlist / gallery — open in Explore
+                      </div>
+                    ) : (
+                      <div className="batch-item-selectors">
+                        <ThemedSelect
+                          size="sm"
+                          value={item.formatChoice}
+                          options={rowFormatOptions}
+                          onChange={(val) =>
+                            setItemFormat(item.id, val as FormatChoice)
+                          }
+                          disabled={selectorsDisabled}
+                          ariaLabel={`Format for ${item.title}`}
+                          minMenuWidth={185}
+                        />
+                        <ThemedSelect
+                          size="sm"
+                          value={item.qualityKey}
+                          options={rowQualityOptions}
+                          onChange={(val) => setItemQuality(item.id, val)}
+                          disabled={selectorsDisabled}
+                          ariaLabel={`Quality for ${item.title}`}
+                          minMenuWidth={210}
+                        />
+                      </div>
+                    )}
+
+                    <div className="batch-item-actions">
+                      {item.isCollection ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={() => {
+                            const titleHint =
+                              item.title !== item.url ? item.title : undefined;
+                            removeItem(item.id);
+                            handoffToExplore(
+                              { url: item.url, titleHint },
+                              () => onNavigate("explore")
+                            );
+                          }}
+                        >
+                          <Compass size={13} />
+                          <span>Move to Explore</span>
+                        </button>
+                      ) : (
+                        <>
+                          {item.downloadState === "idle" &&
+                            item.analysisState === "error" && (
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => analyzeItem(item.id)}
+                                title="Re-analyze URL"
+                              >
+                                <RotateCcw size={13} />
+                                <span>Analyze</span>
+                              </button>
+                            )}
+
+                          {item.downloadState === "idle" && (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              onClick={() => startItem(item.id)}
+                              title="Start download"
+                            >
+                              <Play size={13} />
+                              <span>Start</span>
+                            </button>
+                          )}
+
+                          {(item.downloadState === "queued" ||
+                            item.downloadState === "downloading") && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => pauseItem(item.id)}
+                                title="Pause download"
+                              >
+                                <Pause size={13} />
+                                <span>Pause</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-danger btn-icon-sm"
+                                onClick={() => cancelItem(item.id)}
+                                title="Cancel download"
+                                aria-label={`Cancel ${item.title}`}
+                              >
+                                <X size={13} />
+                              </button>
+                            </>
+                          )}
+
+                          {item.downloadState === "paused" && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-primary"
+                                onClick={() => resumeItem(item.id)}
+                                title="Resume download"
+                              >
+                                <Play size={13} />
+                                <span>Resume</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-danger btn-icon-sm"
+                                onClick={() => cancelItem(item.id)}
+                                title="Cancel download"
+                                aria-label={`Cancel ${item.title}`}
+                              >
+                                <X size={13} />
+                              </button>
+                            </>
+                          )}
+
+                          {(item.downloadState === "failed" ||
+                            item.downloadState === "cancelled") && (
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => retryItem(item.id)}
+                              title="Retry download"
+                            >
+                              <RotateCcw size={13} />
+                              <span>Retry</span>
+                            </button>
+                          )}
+
+                          {item.downloadState === "completed" &&
+                            item.completedFile && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm"
+                                  onClick={() =>
+                                    handleOpenWithDefaultApp(
+                                      item.completedFile!.filePath
+                                    )
+                                  }
+                                  title="Open file"
+                                >
+                                  <ExternalLink size={13} />
+                                  <span>Open</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-icon-sm"
+                                  onClick={() =>
+                                    handleShowInFolder(
+                                      item.completedFile!.filePath
+                                    )
+                                  }
+                                  title="Show in Folder"
+                                  aria-label={`Show ${item.title} in folder`}
+                                >
+                                  <FolderOpen size={13} />
+                                </button>
+                              </>
+                            )}
+                        </>
+                      )}
+
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-icon-sm"
+                        onClick={() => removeItem(item.id)}
+                        title="Remove from queue"
+                        aria-label={`Remove ${item.title}`}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Recently Downloaded (Synced with DownloadQueueProvider) */}
         <section className="panel recent-panel" aria-label="Recently Downloaded">
           <div className="section-heading">
             <h2>
-              <ClockCounterClockwise size={17} weight="duotone" />
+              <Clock size={17} aria-hidden="true" />
               <span>Recently Downloaded</span>
             </h2>
             <button
@@ -826,24 +1644,28 @@ export function HomePage({
               onClick={() => onNavigate("downloads")}
             >
               <span>View All</span>
-              <ArrowRight size={14} weight="bold" />
+              <ArrowRight size={14} />
             </button>
           </div>
 
-          {recentFiles.length === 0 ? (
+          {recentDownloads.length === 0 ? (
             <div className="empty-state">
               No downloads completed yet. Paste a link above and click Analyze
-              to start.
+              or Add to Batch to start.
             </div>
           ) : (
             <div className="recent-table-list">
-              {recentFiles.map((item) => (
+              {recentDownloads.map((item) => (
                 <div className="recent-row" key={item.filePath}>
                   <div className="recent-thumb">
                     {item.thumbnailUrl ? (
                       <img src={item.thumbnailUrl} alt="" />
+                    ) : item.mediaKind === "image" ? (
+                      <ImageIcon size={18} aria-hidden="true" />
+                    ) : item.mediaKind === "audio" ? (
+                      <Music size={18} aria-hidden="true" />
                     ) : (
-                      <FilmStrip size={18} />
+                      <Film size={18} aria-hidden="true" />
                     )}
                     {item.verified?.durationSeconds != null && (
                       <span className="recent-thumb-dur">
@@ -875,18 +1697,29 @@ export function HomePage({
                     className="recent-folder"
                     title={parentFolderPath(item.filePath)}
                   >
-                    <Folder size={13} />
+                    <Folder size={13} aria-hidden="true" />
                     <span>{parentFolderPath(item.filePath)}</span>
                   </span>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => handleOpenFolder(item.filePath)}
-                    title="Reveal file in Explorer"
-                  >
-                    <FolderOpen size={15} />
-                    <span>Open</span>
-                  </button>
+                  <div className="recent-actions">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => handleOpenWithDefaultApp(item.filePath)}
+                      title="Open file"
+                    >
+                      <ExternalLink size={14} />
+                      <span>Open</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => handleShowInFolder(item.filePath)}
+                      title="Reveal file in Explorer"
+                    >
+                      <FolderOpen size={14} />
+                      <span>Show in Folder</span>
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

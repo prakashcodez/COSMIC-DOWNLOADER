@@ -1,9 +1,5 @@
-import {
-  Moon,
-  Planet,
-  Sun,
-  Wrench,
-} from "@phosphor-icons/react";
+import { Moon, Sun, Wrench } from "lucide-react";
+import { CosmicCometLogo } from "../icons/AppIcons";
 import type { ResolvedTheme } from "../../lib/theme";
 
 export type AppRoute =
@@ -33,7 +29,7 @@ export function TopBar({
     <header className="app-topbar" aria-label="Application Bar">
       <div className="topbar-brand">
         <div className="brand-mark" aria-hidden="true">
-          <Planet size={18} weight="duotone" />
+          <CosmicCometLogo size={36} />
         </div>
         <div className="brand-text">
           <span className="brand-name">Cosmic Downloader</span>
@@ -52,7 +48,7 @@ export function TopBar({
             aria-label="Open Technical Diagnostics"
             aria-current={activeRoute === "diagnostics" ? "page" : undefined}
           >
-            <Wrench size={16} />
+            <Wrench size={15} strokeWidth={2} />
             <span>Diagnostics</span>
           </button>
         )}
@@ -71,10 +67,10 @@ export function TopBar({
         >
           <span className="theme-toggle-thumb" aria-hidden="true" />
           <span className="theme-toggle-slot slot-sun" aria-hidden="true">
-            <Sun size={15} weight={theme === "light" ? "fill" : "regular"} />
+            <Sun size={15} strokeWidth={theme === "light" ? 2.4 : 1.9} />
           </span>
           <span className="theme-toggle-slot slot-moon" aria-hidden="true">
-            <Moon size={15} weight={theme === "dark" ? "fill" : "regular"} />
+            <Moon size={15} strokeWidth={theme === "dark" ? 2.4 : 1.9} />
           </span>
         </button>
       </div>

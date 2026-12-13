@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import {
-  Compass,
-  DownloadSimple,
-  Gear,
-  Images,
-} from "@phosphor-icons/react";
+import { Images, Settings } from "lucide-react";
 import { Sidebar } from "./components/layout/Sidebar";
 import { TopBar, type AppRoute } from "./components/layout/TopBar";
 import { PlaceholderPage } from "./components/PlaceholderPage";
 import { DiagnosticsPage } from "./features/diagnostics/DiagnosticsPage";
+import { DownloadsPage } from "./features/downloads/DownloadsPage";
+import { ExplorePage } from "./features/explore/ExplorePage";
 import { HomePage } from "./features/home/HomePage";
 import {
   applyThemeToDocument,
@@ -17,6 +14,7 @@ import {
   saveThemePreference,
   type ResolvedTheme,
 } from "./lib/theme";
+import { useDownloadQueue } from "./state/downloadQueue";
 import type { EngineDiscoveryReport } from "./types/mediaCore";
 
 function getInitialRoute(): AppRoute {
@@ -27,6 +25,7 @@ function getInitialRoute(): AppRoute {
 }
 
 export default function App() {
+  const { setEngineDiscovery } = useDownloadQueue();
   const [activeRoute, setActiveRoute] = useState<AppRoute>(getInitialRoute);
   const [theme, setTheme] = useState<ResolvedTheme>(() =>
     applyThemeToDocument(loadThemePreference())
@@ -43,6 +42,10 @@ export default function App() {
         // Running in browser-only preview without Tauri backend
       });
   }, []);
+
+  useEffect(() => {
+    setEngineDiscovery(discovery);
+  }, [discovery, setEngineDiscovery]);
 
   useEffect(() => {
     applyThemeToDocument(theme);
@@ -83,29 +86,9 @@ export default function App() {
           />
         );
       case "explore":
-        return (
-          <PlaceholderPage
-            eyebrow="Explore"
-            title="Explore Collections"
-            subtitle="Browse public channels, playlists, and creator profiles before queueing downloads."
-            cardTitle="Explore Workspace (Phase 4)"
-            cardDescription="Channel, playlist, and collection browsing will be implemented in Phase 4."
-            plannedPhase="Phase 4"
-            icon={<Compass size={20} weight="duotone" />}
-          />
-        );
+        return <ExplorePage onNavigate={setActiveRoute} />;
       case "downloads":
-        return (
-          <PlaceholderPage
-            eyebrow="Downloads"
-            title="Download Manager"
-            subtitle="Track active transfers, queued items, completed files, and recoverable errors."
-            cardTitle="Downloads Workspace (Phase 3)"
-            cardDescription="Multi-item queue management, concurrency controls, and SQLite persistence will be implemented in Phase 3."
-            plannedPhase="Phase 3"
-            icon={<DownloadSimple size={20} weight="duotone" />}
-          />
-        );
+        return <DownloadsPage />;
       case "gallery":
         return (
           <PlaceholderPage
@@ -115,7 +98,7 @@ export default function App() {
             cardTitle="Gallery Workspace (Phase 6)"
             cardDescription="Local media browsing, type filters, and file reveal actions will be implemented in Phase 6."
             plannedPhase="Phase 6"
-            icon={<Images size={20} weight="duotone" />}
+            icon={<Images size={20} strokeWidth={2} aria-hidden="true" />}
           />
         );
       case "settings":
@@ -127,7 +110,7 @@ export default function App() {
             cardTitle="Settings Workspace (Phase 7)"
             cardDescription="Full preferences, Engine Manager, storage breakdown, and cache controls will be implemented in Phase 7."
             plannedPhase="Phase 7"
-            icon={<Gear size={20} weight="duotone" />}
+            icon={<Settings size={20} strokeWidth={2} aria-hidden="true" />}
           />
         );
       case "diagnostics":

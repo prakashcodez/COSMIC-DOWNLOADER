@@ -48,16 +48,16 @@
   --app-surface-active: #2a303d;
   --app-border: #262b36;
   --app-border-subtle: #1d212a;
-  --app-text: #f1f5f9;
-  --app-text-secondary: #94a3b8;
-  --app-text-muted: #7c8594;
+  --app-text: #f8fafc;
+  --app-text-secondary: #cbd5e1;
+  --app-text-muted: #a1b0c4;
   --accent-primary: #2563eb;
   --accent-primary-hover: #3b82f6;
   --accent-primary-active: #1d4ed8;
   --accent-on-primary: #ffffff;
-  --accent-soft-bg: rgba(37, 99, 235, 0.14);
-  --accent-soft-border: rgba(59, 130, 246, 0.35);
-  --accent-soft-text: #93c5fd;
+  --accent-soft-bg: rgba(37, 99, 235, 0.16);
+  --accent-soft-border: rgba(59, 130, 246, 0.42);
+  --accent-soft-text: #bfdbfe;
   --focus-ring: #60a5fa;
   --status-ok: #10b981;
   --status-ok-bg: rgba(16, 185, 129, 0.12);
@@ -87,17 +87,17 @@
   --app-border: #262b36;
   --app-border-subtle: #1d212a;
 
-  --app-text: #f1f5f9;
-  --app-text-secondary: #94a3b8;
-  --app-text-muted: #7c8594;
+  --app-text: #f8fafc;
+  --app-text-secondary: #cbd5e1;
+  --app-text-muted: #a1b0c4;
 
   --accent-primary: #2563eb;
   --accent-primary-hover: #3b82f6;
   --accent-primary-active: #1d4ed8;
   --accent-on-primary: #ffffff;
-  --accent-soft-bg: rgba(37, 99, 235, 0.14);
-  --accent-soft-border: rgba(59, 130, 246, 0.35);
-  --accent-soft-text: #93c5fd;
+  --accent-soft-bg: rgba(37, 99, 235, 0.16);
+  --accent-soft-border: rgba(59, 130, 246, 0.42);
+  --accent-soft-text: #bfdbfe;
 
   --focus-ring: #60a5fa;
 
@@ -122,19 +122,19 @@
 
 :root[data-resolved-theme="light"] {
   color-scheme: light;
-  --app-bg: #f5f6f8;
+  --app-bg: #f5f7fa;
   --app-sidebar-bg: #ffffff;
   --app-topbar-bg: #ffffff;
   --app-surface: #ffffff;
   --app-surface-raised: #f8fafc;
   --app-surface-hover: #eef2f6;
   --app-surface-active: #e2e8f0;
-  --app-border: #dce1e8;
+  --app-border: #d8dee8;
   --app-border-subtle: #eaeef3;
 
   --app-text: #0f172a;
-  --app-text-secondary: #475569;
-  --app-text-muted: #64748b;
+  --app-text-secondary: #334155;
+  --app-text-muted: #475569;
 
   --accent-primary: #2563eb;
   --accent-primary-hover: #1d4ed8;

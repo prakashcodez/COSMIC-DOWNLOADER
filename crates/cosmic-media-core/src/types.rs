@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum EngineId {
+    #[default]
     #[serde(rename = "yt-dlp")]
     YtDlp,
     #[serde(rename = "gallery-dl")]
@@ -174,7 +175,7 @@ pub struct MediaInfo {
     pub warnings: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadRequest {
     pub job_id: String,
@@ -184,6 +185,12 @@ pub struct DownloadRequest {
     pub format_id: Option<String>,
     pub extract_audio_only: bool,
     pub audio_format: Option<String>,
+    #[serde(default)]
+    pub container: Option<String>,
+    #[serde(default)]
+    pub max_height: Option<u32>,
+    #[serde(default)]
+    pub audio_quality: Option<String>,
     pub include_thumbnail: bool,
     pub include_subtitles: bool,
     pub playlist_items: Option<String>,
@@ -310,4 +317,165 @@ pub struct StorageReport {
     pub external_engines: Vec<EngineStorageEntry>,
     pub available_disk_bytes: Option<u64>,
     pub total_disk_bytes: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExploreSourceKind {
+    Playlist,
+    Channel,
+    Profile,
+    Board,
+    Gallery,
+    Collection,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExploreRequest {
+    pub url: String,
+    #[serde(default)]
+    pub page_start: Option<u32>,
+    #[serde(default)]
+    pub page_size: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExploreItem {
+    pub id: String,
+    pub index: u32,
+    pub title: String,
+    pub url: String,
+    #[serde(default)]
+    pub post_url: Option<String>,
+    pub media_kind: MediaKind,
+    pub engine_id: EngineId,
+    pub duration_seconds: Option<f64>,
+    pub thumbnail_url: Option<String>,
+    pub uploader: Option<String>,
+    pub published_at: Option<String>,
+    pub view_count: Option<u64>,
+    pub ext: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExploreSourceResult {
+    pub source_url: String,
+    pub resolved_source_url: String,
+    pub source_kind: ExploreSourceKind,
+    pub platform: String,
+    pub extractor_key: Option<String>,
+    pub engine_id: EngineId,
+    pub title: String,
+    pub uploader: Option<String>,
+    pub description: Option<String>,
+    pub thumbnail_url: Option<String>,
+    pub total_count: Option<u32>,
+    pub page_start: u32,
+    pub page_size: u32,
+    pub has_more: bool,
+    pub items: Vec<ExploreItem>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DownloadCategory {
+    Video,
+    Image,
+    Audio,
+    Archive,
+    Other,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadedMediaItem {
+    pub id: String,
+    pub file_path: String,
+    pub file_name: String,
+    pub extension: String,
+    pub category: DownloadCategory,
+    pub size_bytes: u64,
+    pub modified_at_ms: u64,
+    pub created_at_ms: u64,
+    pub thumbnail_path: Option<String>,
+    pub preview_supported: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryCounts {
+    pub all: usize,
+    pub video: usize,
+    pub image: usize,
+    pub audio: usize,
+    pub archive: usize,
+    pub other: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadsScanResult {
+    pub folder_path: String,
+    pub total_count: usize,
+    pub total_size_bytes: u64,
+    pub counts: CategoryCounts,
+    pub items: Vec<DownloadedMediaItem>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn download_request_default_and_backwards_compatible_serde() {
+        let def = DownloadRequest::default();
+        assert_eq!(def.engine_id, EngineId::YtDlp);
+        assert!(def.container.is_none());
+        assert!(def.max_height.is_none());
+        assert!(def.audio_quality.is_none());
+
+        let legacy_json = r#"{
+            "jobId": "job-1",
+            "engineId": "yt-dlp",
+            "sourceUrl": "https://example.com/v",
+            "outputDir": "C:\\Downloads",
+            "formatId": null,
+            "extractAudioOnly": false,
+            "audioFormat": null,
+            "includeThumbnail": true,
+            "includeSubtitles": false,
+            "playlistItems": null
+        }"#;
+        let parsed: DownloadRequest =
+            serde_json::from_str(legacy_json).expect("legacy DownloadRequest should deserialize");
+        assert_eq!(parsed.job_id, "job-1");
+        assert_eq!(parsed.container, None);
+        assert_eq!(parsed.max_height, None);
+        assert_eq!(parsed.audio_quality, None);
+
+        let extended_json = r#"{
+            "jobId": "job-2",
+            "engineId": "yt-dlp",
+            "sourceUrl": "https://example.com/v",
+            "outputDir": "C:\\Downloads",
+            "formatId": null,
+            "extractAudioOnly": false,
+            "audioFormat": null,
+            "container": "webm",
+            "maxHeight": 1080,
+            "audioQuality": "320K",
+            "includeThumbnail": false,
+            "includeSubtitles": false,
+            "playlistItems": "1-3"
+        }"#;
+        let parsed_ext: DownloadRequest = serde_json::from_str(extended_json)
+            .expect("extended DownloadRequest should deserialize");
+        assert_eq!(parsed_ext.container.as_deref(), Some("webm"));
+        assert_eq!(parsed_ext.max_height, Some(1080));
+        assert_eq!(parsed_ext.audio_quality.as_deref(), Some("320K"));
+    }
 }

@@ -1,0 +1,471 @@
+/* Shared Controls: <ThemedSelect> & 3D Platform Cards (DESIGN_SYSTEM.md Light + Dark) */
+
+/* ==========================================================================
+   <ThemedSelect> Custom Accessible Combobox + Portaled Listbox
+   ========================================================================== */
+
+.themed-select-root {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.themed-select-trigger {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: var(--shadow-sm);
+  transition: background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.themed-select-root.size-sm .themed-select-trigger {
+  height: 30px;
+  padding: 0 8px 0 10px;
+  font-size: var(--text-xs);
+  border-radius: 7px;
+}
+
+.themed-select-trigger:hover:not(:disabled) {
+  background: var(--app-surface-raised);
+  border-color: var(--accent-soft-border);
+}
+
+.themed-select-trigger[aria-expanded="true"] {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--accent-soft-bg);
+}
+
+.themed-select-trigger:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.themed-select-trigger:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.themed-select-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.themed-select-value-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.themed-select-value-placeholder {
+  color: var(--app-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.themed-select-chevron {
+  flex: 0 0 auto;
+  color: var(--app-text-muted);
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .themed-select-chevron {
+    transition: transform var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard);
+  }
+  .themed-select-trigger[aria-expanded="true"] .themed-select-chevron {
+    transform: rotate(180deg);
+    color: var(--accent-primary);
+  }
+}
+
+/* Portaled Listbox Menu */
+.themed-select-portal {
+  position: fixed;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-text);
+  box-shadow:
+    var(--shadow-md),
+    0 12px 28px rgba(0, 0, 0, 0.22);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-border) transparent;
+}
+
+:root[data-resolved-theme="light"] .themed-select-portal {
+  box-shadow:
+    0 6px 20px rgba(15, 23, 42, 0.12),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .themed-select-portal {
+    animation: themed-select-enter 130ms var(--ease-standard) both;
+  }
+
+  .themed-select-portal.is-flipped-up {
+    animation-name: themed-select-enter-up;
+  }
+}
+
+@keyframes themed-select-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes themed-select-enter-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.themed-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  cursor: pointer;
+  user-select: none;
+  font-size: var(--text-sm);
+  color: var(--app-text);
+  transition: background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.themed-select-option.is-highlighted:not(.is-disabled) {
+  background: var(--app-surface-hover);
+}
+
+.themed-select-option.is-selected:not(.is-disabled) {
+  background: var(--accent-soft-bg);
+  color: var(--accent-soft-text);
+}
+
+.themed-select-option.is-selected.is-highlighted:not(.is-disabled) {
+  background: var(--accent-soft-bg);
+  outline: 1px solid var(--accent-soft-border);
+}
+
+.themed-select-option.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.themed-select-option-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.themed-select-option-label {
+  font-weight: 500;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.themed-select-option.is-selected .themed-select-option-label {
+  font-weight: 600;
+}
+
+.themed-select-option-desc {
+  font-size: var(--text-xs);
+  color: var(--app-text-muted);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.themed-select-option-right {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.themed-select-option-badge {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--app-border);
+  background: var(--app-surface-raised);
+  color: var(--app-text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.themed-select-check {
+  color: var(--accent-primary);
+  flex: 0 0 auto;
+}
+
+/* ==========================================================================
+   Folder-Tab Platform Cards + 3D PNG Icons (Home & Explore)
+   ========================================================================== */
+
+.platform-folder-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.platform-folder-card {
+  position: relative;
+  min-width: 0;
+  min-height: 156px;
+  padding: 28px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--app-text);
+  cursor: pointer;
+  filter: drop-shadow(0 5px 12px rgba(15, 23, 42, 0.08));
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 220ms var(--ease-standard);
+}
+
+:root[data-resolved-theme="dark"] .platform-folder-card {
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.42));
+}
+
+.folder-shape-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.folder-pocket-highlight {
+  stroke: rgba(255, 255, 255, 0.65);
+  stroke-width: 1;
+}
+
+:root[data-resolved-theme="dark"] .folder-pocket-highlight {
+  stroke: rgba(255, 255, 255, 0.14);
+}
+
+/* Light Folder Palettes (matching Home Reference) */
+:root[data-resolved-theme="light"] .platform-youtube .folder-back-tab {
+  fill: #fecdd3;
+}
+:root[data-resolved-theme="light"] .platform-youtube .folder-front-pocket {
+  fill: #fff1f2;
+  stroke: #fda4af;
+  stroke-width: 1;
+}
+
+:root[data-resolved-theme="light"] .platform-instagram .folder-back-tab {
+  fill: #f5d0fe;
+}
+:root[data-resolved-theme="light"] .platform-instagram .folder-front-pocket {
+  fill: #fdf4ff;
+  stroke: #f0abfc;
+  stroke-width: 1;
+}
+
+:root[data-resolved-theme="light"] .platform-x .folder-back-tab {
+  fill: #cbd5e1;
+}
+:root[data-resolved-theme="light"] .platform-x .folder-front-pocket {
+  fill: #f1f5f9;
+  stroke: #cbd5e1;
+  stroke-width: 1;
+}
+
+:root[data-resolved-theme="light"] .platform-pinterest .folder-back-tab {
+  fill: #fecdd3;
+}
+:root[data-resolved-theme="light"] .platform-pinterest .folder-front-pocket {
+  fill: #fff1f2;
+  stroke: #fda4af;
+  stroke-width: 1;
+}
+
+:root[data-resolved-theme="light"] .platform-more .folder-back-tab {
+  fill: #c7d2fe;
+}
+:root[data-resolved-theme="light"] .platform-more .folder-front-pocket {
+  fill: #eef2ff;
+  stroke: #a5b4fc;
+  stroke-width: 1;
+}
+
+/* Dark Folder Palettes */
+:root[data-resolved-theme="dark"] .platform-youtube .folder-back-tab {
+  fill: #4c1d24;
+}
+:root[data-resolved-theme="dark"] .platform-youtube .folder-front-pocket {
+  fill: #241418;
+  stroke: rgba(244, 63, 94, 0.34);
+  stroke-width: 1;
+}
+
+:root[data-resolved-theme="dark"] .platform-instagram .folder-back-tab {
+  fill: #4a1d4d;
+}
+:root[data-resolved-theme="dark"] .platform-instagram .folder-front-pocket {
+  fill: #231426;
+  stroke: rgba(217, 70, 239, 0.34);
+  stroke-width: 1;
+}
+
+:root[data-resolved-theme="dark"] .platform-x .folder-back-tab {
+  fill: #2b313e;
+}
+:root[data-resolved-theme="dark"] .platform-x .folder-front-pocket {
+  fill: #181c24;
+  stroke: #32394a;
+  stroke-width: 1;
+}
+
+:root[data-resolved-theme="dark"] .platform-pinterest .folder-back-tab {
+  fill: #4c1d27;
+}
+:root[data-resolved-theme="dark"] .platform-pinterest .folder-front-pocket {
+  fill: #251319;
+  stroke: rgba(225, 29, 72, 0.35);
+  stroke-width: 1;
+}
+
+:root[data-resolved-theme="dark"] .platform-more .folder-back-tab {
+  fill: #23325b;
+}
+:root[data-resolved-theme="dark"] .platform-more .folder-front-pocket {
+  fill: #161d2f;
+  stroke: rgba(96, 165, 250, 0.35);
+  stroke-width: 1;
+}
+
+.platform-folder-content {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 10px;
+}
+
+.platform-folder-icon {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  transform: rotate(-4deg);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 240ms var(--ease-standard);
+  filter: drop-shadow(0 8px 12px rgba(15, 23, 42, 0.22));
+}
+
+:root[data-resolved-theme="dark"] .platform-folder-icon {
+  filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.56));
+}
+
+.platform-folder-png {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  display: block;
+}
+
+.platform-more-3d-svg {
+  width: 58px;
+  height: 58px;
+  display: block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .platform-folder-card:hover {
+    transform: translateY(-4px);
+    filter: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.14));
+  }
+
+  :root[data-resolved-theme="dark"] .platform-folder-card:hover {
+    filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.56));
+  }
+
+  .platform-folder-card:hover .platform-folder-icon {
+    transform: rotate(0deg) translateY(-3px) scale(1.06);
+  }
+
+  .platform-folder-card:active {
+    transform: translateY(-1px);
+  }
+}
+
+.platform-folder-copy {
+  display: grid;
+  gap: 3px;
+}
+
+.platform-folder-copy strong {
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--app-text);
+}
+
+.platform-folder-copy small {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--app-text-secondary);
+}
+
+@media (max-width: 1040px) {
+  .platform-folder-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .platform-folder-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

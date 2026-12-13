@@ -1,6 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { Download, RefreshCw, Search, X } from "lucide-react";
+import {
+  ThemedSelect,
+  type ThemedSelectOption,
+} from "../../components/ui/ThemedSelect";
 import type {
   CompletedFile,
   DownloadProgress,
@@ -177,6 +182,22 @@ export function DiagnosticsPage({ onDiscoveryChange }: DiagnosticsPageProps) {
     }
   }
 
+  const formatOptions = useMemo<ThemedSelectOption[]>(() => {
+    const base: ThemedSelectOption[] = [
+      { value: "", label: "Engine Best Automatic" },
+    ];
+    if (!mediaInfo) return base;
+    for (const f of mediaInfo.formats) {
+      base.push({
+        value: f.formatId,
+        label: f.label,
+        description: `${f.ext.toUpperCase()} · ${f.kind}`,
+        badge: f.filesizeBytes ? `~${formatBytes(f.filesizeBytes)}` : undefined,
+      });
+    }
+    return base;
+  }, [mediaInfo]);
+
   return (
     <div className="page-container">
       <header className="page-header">
@@ -189,7 +210,8 @@ export function DiagnosticsPage({ onDiscoveryChange }: DiagnosticsPageProps) {
           </p>
         </div>
         <button type="button" className="btn" onClick={refreshEnvironment}>
-          Refresh Status
+          <RefreshCw size={14} />
+          <span>Refresh Status</span>
         </button>
       </header>
 
@@ -325,7 +347,8 @@ export function DiagnosticsPage({ onDiscoveryChange }: DiagnosticsPageProps) {
             type="submit"
             disabled={inspecting || downloading}
           >
-            {inspecting ? "Inspecting..." : "Analyze URL"}
+            <Search size={14} />
+            <span>{inspecting ? "Inspecting..." : "Analyze URL"}</span>
           </button>
         </form>
 
@@ -386,23 +409,15 @@ export function DiagnosticsPage({ onDiscoveryChange }: DiagnosticsPageProps) {
                     flexWrap: "wrap",
                   }}
                 >
-                  <select
-                    className="select"
-                    value={selectedFormatId}
-                    onChange={(e) => setSelectedFormatId(e.target.value)}
-                    disabled={downloading}
-                    style={{ maxWidth: 420 }}
-                  >
-                    <option value="">Engine Best Automatic</option>
-                    {mediaInfo.formats.map((f) => (
-                      <option key={f.formatId} value={f.formatId}>
-                        {f.label}
-                        {f.filesizeBytes
-                          ? ` (~${formatBytes(f.filesizeBytes)})`
-                          : ""}
-                      </option>
-                    ))}
-                  </select>
+                  <div style={{ minWidth: 240, maxWidth: 420, flex: "1 1 260px" }}>
+                    <ThemedSelect
+                      value={selectedFormatId}
+                      options={formatOptions}
+                      onChange={setSelectedFormatId}
+                      disabled={downloading}
+                      ariaLabel="Select raw media format"
+                    />
+                  </div>
 
                   <input
                     className="input"
@@ -419,7 +434,8 @@ export function DiagnosticsPage({ onDiscoveryChange }: DiagnosticsPageProps) {
                     onClick={handleDownload}
                     disabled={downloading}
                   >
-                    {downloading ? "Downloading..." : "Download & Verify"}
+                    <Download size={14} />
+                    <span>{downloading ? "Downloading..." : "Download & Verify"}</span>
                   </button>
 
                   {downloading && (
@@ -428,7 +444,8 @@ export function DiagnosticsPage({ onDiscoveryChange }: DiagnosticsPageProps) {
                       type="button"
                       onClick={handleCancel}
                     >
-                      Cancel
+                      <X size={14} />
+                      <span>Cancel</span>
                     </button>
                   )}
                 </div>

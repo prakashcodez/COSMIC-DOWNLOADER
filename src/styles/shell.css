@@ -32,15 +32,56 @@
 }
 
 .brand-mark {
-  width: 28px;
-  height: 28px;
+  width: 38px;
+  height: 38px;
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-md);
-  background: var(--accent-soft-bg);
-  border: 1px solid var(--accent-soft-border);
-  color: var(--accent-soft-text);
+}
+
+.cosmic-comet-svg {
+  display: block;
+  width: 36px;
+  height: 36px;
+  filter: drop-shadow(0 2px 2px rgba(6, 24, 56, 0.34));
+  transition: filter var(--duration-normal) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+:root[data-resolved-theme="dark"] .cosmic-comet-svg {
+  filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.85));
+}
+
+.cosmic-comet-trail {
+  fill: #18b6f8;
+}
+
+.cosmic-comet-body {
+  fill: #047bf8;
+}
+
+.cosmic-comet-spark {
+  fill: #27c0fa;
+}
+
+.cosmic-comet-arrow {
+  fill: #ffffff;
+}
+
+:root[data-resolved-theme="dark"] .cosmic-comet-trail {
+  fill: #47d1ff;
+}
+
+:root[data-resolved-theme="dark"] .cosmic-comet-body {
+  fill: #258eff;
+}
+
+:root[data-resolved-theme="dark"] .cosmic-comet-spark {
+  fill: #5cd8ff;
+}
+
+:root[data-resolved-theme="dark"] .cosmic-comet-arrow {
+  fill: #fcfcfc;
 }
 
 .brand-text {

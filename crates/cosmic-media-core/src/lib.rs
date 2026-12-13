@@ -1,5 +1,7 @@
 pub mod discovery;
+pub mod downloads_fs;
 pub mod engines;
+pub mod explore;
 pub mod process;
 pub mod storage;
 pub mod types;
@@ -8,13 +10,16 @@ use std::path::PathBuf;
 use tokio::sync::watch;
 
 use discovery::{discover_all_engines, require_ready_engine_path};
-use engines::gallery_dl::{inspect_url as inspect_gallery_url, looks_like_gallery_url};
+use engines::gallery_dl::{
+    download as gallery_dl_download, inspect_url as inspect_gallery_url, looks_like_gallery_url,
+};
 use engines::yt_dlp::{download as yt_dlp_download, inspect_url as inspect_yt_dlp_url};
 use process::{validate_http_url, validate_output_dir};
 use storage::build_storage_report;
 use types::{
-    CompletedFile, DownloadProgress, DownloadRequest, EngineDiscoveryReport, EngineError,
-    EngineId, ErrorCategory, MediaInfo, StorageReport,
+    CompletedFile, DownloadProgress, DownloadRequest, DownloadsScanResult, EngineDiscoveryReport,
+    EngineError, EngineId, ErrorCategory, ExploreRequest, ExploreSourceResult, MediaInfo,
+    StorageReport, VerifiedMediaReport,
 };
 
 pub async fn discover_engines() -> EngineDiscoveryReport {
@@ -101,14 +106,19 @@ where
             )
             .await
         }
-        EngineId::GalleryDl => Err(EngineError::new(
-            ErrorCategory::UnsupportedUrl,
-            Some(EngineId::GalleryDl),
-            None,
-            "gallery-dl downloads are planned for Phase 3/5; Phase 1A verifies yt-dlp video + FFprobe.",
-            "Phase 1A scope",
-            true,
-        )),
+        EngineId::GalleryDl => {
+            let gallery_exe = require_ready_engine_path(&discovery, EngineId::GalleryDl)?;
+            let ffprobe_exe = require_ready_engine_path(&discovery, EngineId::Ffprobe).ok();
+            gallery_dl_download(
+                &gallery_exe,
+                ffprobe_exe.as_deref(),
+                &clean_request,
+                &output_dir,
+                cancel_rx,
+                on_progress,
+            )
+            .await
+        }
         other => Err(EngineError::new(
             ErrorCategory::UnsupportedUrl,
             Some(other),
@@ -118,6 +128,26 @@ where
             true,
         )),
     }
+}
+
+pub async fn explore_source(request: ExploreRequest) -> Result<ExploreSourceResult, EngineError> {
+    explore::explore_source(request).await
+}
+
+pub async fn scan_downloads_folder(folder_path: String) -> Result<DownloadsScanResult, EngineError> {
+    downloads_fs::scan_downloads_folder(folder_path).await
+}
+
+pub async fn probe_media_details(file_path: String) -> Result<VerifiedMediaReport, EngineError> {
+    downloads_fs::probe_media_details(file_path).await
+}
+
+pub async fn open_with_default_app(path: String) -> Result<(), EngineError> {
+    downloads_fs::open_with_default_app(path).await
+}
+
+pub async fn move_to_recycle_bin(path: String) -> Result<(), EngineError> {
+    downloads_fs::move_to_recycle_bin(path).await
 }
 
 #[cfg(test)]

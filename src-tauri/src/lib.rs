@@ -4,10 +4,11 @@ use std::process::Command;
 use std::sync::Mutex;
 
 use cosmic_media_core::types::{
-    CompletedFile, DownloadRequest, EngineDiscoveryReport, EngineError, ErrorCategory, MediaInfo,
-    StorageReport,
+    CompletedFile, DownloadRequest, DownloadsScanResult, EngineDiscoveryReport, EngineError,
+    ErrorCategory, ExploreRequest, ExploreSourceResult, MediaInfo, StorageReport,
+    VerifiedMediaReport,
 };
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::watch;
 
 struct ActiveDownloads {
@@ -41,6 +42,11 @@ async fn start_download(
     {
         let mut map = state.cancel_senders.lock().unwrap();
         map.insert(job_id.clone(), tx);
+    }
+
+    if !request.output_dir.trim().is_empty() {
+        let out_path = PathBuf::from(request.output_dir.trim());
+        let _ = app.asset_protocol_scope().allow_directory(&out_path, true);
     }
 
     let result = cosmic_media_core::start_download(request, rx, |progress| {
@@ -84,7 +90,9 @@ async fn open_in_explorer(path: String) -> Result<(), EngineError> {
 
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         let mut cmd = Command::new("explorer.exe");
+        cmd.creation_flags(0x08000000);
         if target.is_file() {
             cmd.arg("/select,").arg(&target);
         } else {
@@ -106,7 +114,10 @@ async fn open_in_explorer(path: String) -> Result<(), EngineError> {
 }
 
 #[tauri::command]
-async fn pick_download_folder(default_dir: Option<String>) -> Result<Option<String>, EngineError> {
+async fn pick_download_folder(
+    app: AppHandle,
+    default_dir: Option<String>,
+) -> Result<Option<String>, EngineError> {
     let initial = default_dir
         .map(PathBuf::from)
         .filter(|p| p.is_dir());
@@ -130,7 +141,47 @@ async fn pick_download_folder(default_dir: Option<String>) -> Result<Option<Stri
         )
     })?;
 
+    if let Some(ref dir) = picked {
+        let _ = app.asset_protocol_scope().allow_directory(dir, true);
+    }
+
     Ok(picked.map(|p| p.to_string_lossy().into_owned()))
+}
+
+#[tauri::command]
+async fn explore_source(request: ExploreRequest) -> Result<ExploreSourceResult, EngineError> {
+    cosmic_media_core::explore_source(request).await
+}
+
+#[tauri::command]
+async fn scan_downloads_folder(
+    app: AppHandle,
+    folder_path: String,
+) -> Result<DownloadsScanResult, EngineError> {
+    let result = cosmic_media_core::scan_downloads_folder(folder_path).await?;
+    let dir = PathBuf::from(&result.folder_path);
+    let _ = app.asset_protocol_scope().allow_directory(&dir, true);
+    Ok(result)
+}
+
+#[tauri::command]
+async fn probe_media_details(file_path: String) -> Result<VerifiedMediaReport, EngineError> {
+    cosmic_media_core::probe_media_details(file_path).await
+}
+
+#[tauri::command]
+async fn show_in_folder(path: String) -> Result<(), EngineError> {
+    open_in_explorer(path).await
+}
+
+#[tauri::command]
+async fn open_with_default_app(path: String) -> Result<(), EngineError> {
+    cosmic_media_core::open_with_default_app(path).await
+}
+
+#[tauri::command]
+async fn move_to_recycle_bin(path: String) -> Result<(), EngineError> {
+    cosmic_media_core::move_to_recycle_bin(path).await
 }
 
 #[tauri::command]
@@ -189,6 +240,12 @@ async fn read_clipboard_text() -> Result<String, EngineError> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            let default_dir = cosmic_media_core::storage::resolve_default_downloads_dir();
+            let _ = std::fs::create_dir_all(&default_dir);
+            let _ = app.asset_protocol_scope().allow_directory(&default_dir, true);
+            Ok(())
+        })
         .manage(ActiveDownloads {
             cancel_senders: Mutex::new(HashMap::new()),
         })
@@ -199,8 +256,14 @@ pub fn run() {
             start_download,
             cancel_download,
             open_in_explorer,
+            show_in_folder,
             pick_download_folder,
-            read_clipboard_text
+            read_clipboard_text,
+            explore_source,
+            scan_downloads_folder,
+            probe_media_details,
+            open_with_default_app,
+            move_to_recycle_bin
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
