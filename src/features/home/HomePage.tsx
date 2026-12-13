@@ -425,7 +425,7 @@ export function HomePage({
               Download <span className="accent">anything.</span>
             </h1>
 
-            <form className="hero-url-row" onSubmit={handleAnalyze}>
+            <form className="hero-url-form" onSubmit={handleAnalyze}>
               <div className="url-input-shell">
                 <LinkSimple
                   size={18}
@@ -470,14 +470,16 @@ export function HomePage({
                 </button>
               </div>
 
-              <button
-                type="submit"
-                className="btn btn-primary hero-analyze-btn"
-                disabled={inspecting || downloading || !urlInput.trim()}
-              >
-                <Sparkle size={16} weight="fill" />
-                <span>{inspecting ? "Analyzing..." : "Analyze"}</span>
-              </button>
+              <div className="hero-analyze-row">
+                <button
+                  type="submit"
+                  className="btn btn-primary hero-analyze-btn"
+                  disabled={inspecting || downloading || !urlInput.trim()}
+                >
+                  <Sparkle size={16} weight="fill" />
+                  <span>{inspecting ? "Analyzing..." : "Analyze"}</span>
+                </button>
+              </div>
             </form>
 
             <div className="hero-badges-row">

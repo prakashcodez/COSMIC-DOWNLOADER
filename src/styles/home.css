@@ -132,18 +132,23 @@
   line-height: 1.5;
 }
 
-/* Integrated Universal URL Bar + Emphasized Paste */
-.hero-url-row {
-  margin-top: 28px;
-  display: flex;
-  align-items: center;
+/* Integrated Universal URL Bar + Stacked Analyze Action Below */
+.hero-url-form {
+  margin-top: 22px;
+  display: grid;
   gap: 12px;
 }
 
+.hero-analyze-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .url-input-shell {
-  flex: 1;
+  width: 100%;
   min-width: 0;
-  height: 58px;
+  height: 56px;
   padding: 0 8px 0 18px;
   display: flex;
   align-items: center;
@@ -230,9 +235,9 @@
 }
 
 .hero-analyze-btn {
-  height: 58px;
-  padding: 0 26px;
-  border-radius: 14px;
+  height: 46px;
+  padding: 0 28px;
+  border-radius: 12px;
   border: 1px solid #1d4ed8;
   background: linear-gradient(180deg, #3b82f6 0%, #2563eb 55%, #1d4ed8 100%);
   color: #ffffff;
