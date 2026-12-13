@@ -1,11 +1,17 @@
 /**
- * Cosmic Media Core — Standardized Frontend TypeScript Contracts (Phase 0)
+ * Cosmic Media Core — Standardized Frontend TypeScript Contracts (Phase 1A)
  *
- * These types mirror the Rust structs in `crates/cosmic-media-core` so the
- * React UI remains strictly capability-driven and engine-independent.
+ * Mirrors `crates/cosmic-media-core` Rust structs so the frontend stays
+ * capability-driven and engine-independent.
  */
 
-export type EngineId = "yt-dlp" | "gallery-dl" | "ffmpeg";
+export type EngineId = "yt-dlp" | "gallery-dl" | "ffmpeg" | "ffprobe" | "node";
+
+export type EngineOwnership =
+  | "managed"
+  | "external"
+  | "missing"
+  | "incompatible";
 
 export type MediaKind = "video" | "audio" | "image" | "gallery" | "playlist";
 
@@ -14,25 +20,30 @@ export type JobStage =
   | "inspecting"
   | "downloading"
   | "post_processing"
+  | "verifying"
   | "completed"
   | "failed"
   | "cancelled";
 
 export type ErrorCategory =
+  | "invalid_url"
   | "unsupported_url"
   | "not_found"
   | "auth_required"
   | "drm_protected"
   | "network_error"
   | "missing_dependency"
+  | "verification_failed"
   | "cancelled"
   | "process_failed";
 
-export interface EngineCapabilities {
+export interface EngineStatus {
   engineId: EngineId;
-  available: boolean;
+  ownership: EngineOwnership;
+  ready: boolean;
   version: string | null;
   executablePath: string | null;
+  binarySizeBytes: number | null;
   supportsVideo: boolean;
   supportsAudioExtraction: boolean;
   supportsPlaylists: boolean;
@@ -40,6 +51,13 @@ export interface EngineCapabilities {
   supportsSubtitles: boolean;
   supportsThumbnails: boolean;
   supportsProgressPercentage: boolean;
+  warnings: string[];
+}
+
+export interface EngineDiscoveryReport {
+  engines: EngineStatus[];
+  jsRuntimeAvailable: boolean;
+  jsRuntimeName: string | null;
   warnings: string[];
 }
 
@@ -67,6 +85,8 @@ export interface MediaItemSummary {
 
 export interface MediaInfo {
   engineId: EngineId;
+  platform: string;
+  extractorKey: string | null;
   sourceUrl: string;
   kind: MediaKind;
   id: string;
@@ -107,11 +127,26 @@ export interface DownloadProgress {
 
 export interface EngineError {
   category: ErrorCategory;
-  engineId: EngineId;
+  engineId: EngineId | null;
   exitCode: number | null;
   summary: string;
   rawDetail: string;
   recoverable: boolean;
+}
+
+export interface VerifiedStreamInfo {
+  codecType: string;
+  codecName: string;
+  width: number | null;
+  height: number | null;
+  sampleRate: string | null;
+}
+
+export interface VerifiedMediaReport {
+  formatName: string;
+  durationSeconds: number | null;
+  bitRate: number | null;
+  streams: VerifiedStreamInfo[];
 }
 
 export interface CompletedFile {
@@ -123,5 +158,43 @@ export interface CompletedFile {
   sizeBytes: number;
   mediaKind: MediaKind;
   thumbnailPath: string | null;
+  verified: VerifiedMediaReport | null;
+  warnings: string[];
   completedAtIso: string;
+}
+
+export interface AppStoragePaths {
+  appDataRoot: string;
+  enginesDir: string;
+  manifestsDir: string;
+  licensesDir: string;
+  tempDir: string;
+  cacheDir: string;
+  thumbnailsDir: string;
+  logsDir: string;
+  dataDir: string;
+  defaultDownloadsDir: string;
+}
+
+export interface EngineStorageEntry {
+  engineId: EngineId;
+  ownership: EngineOwnership;
+  path: string | null;
+  sizeBytes: number;
+}
+
+export interface StorageReport {
+  paths: AppStoragePaths;
+  appExecutableBytes: number;
+  managedEnginesBytes: number;
+  runtimeDependenciesBytes: number;
+  totalEngineStorageBytes: number;
+  cacheBytes: number;
+  tempBytes: number;
+  databaseBytes: number;
+  logsBytes: number;
+  totalAppOwnedBytes: number;
+  externalEngines: EngineStorageEntry[];
+  availableDiskBytes: number | null;
+  totalDiskBytes: number | null;
 }

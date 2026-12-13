@@ -1,0 +1,83 @@
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use cosmic_media_core::types::{
+    CompletedFile, DownloadRequest, EngineDiscoveryReport, EngineError, MediaInfo, StorageReport,
+};
+use tauri::{AppHandle, Emitter, State};
+use tokio::sync::watch;
+
+struct ActiveDownloads {
+    cancel_senders: Mutex<HashMap<String, watch::Sender<bool>>>,
+}
+
+#[tauri::command]
+async fn discover_engines() -> Result<EngineDiscoveryReport, EngineError> {
+    Ok(cosmic_media_core::discover_engines().await)
+}
+
+#[tauri::command]
+async fn get_storage_report() -> Result<StorageReport, EngineError> {
+    Ok(cosmic_media_core::get_storage_report().await)
+}
+
+#[tauri::command]
+async fn inspect_url(url: String) -> Result<MediaInfo, EngineError> {
+    cosmic_media_core::inspect_url(&url).await
+}
+
+#[tauri::command]
+async fn start_download(
+    app: AppHandle,
+    state: State<'_, ActiveDownloads>,
+    request: DownloadRequest,
+) -> Result<CompletedFile, EngineError> {
+    let job_id = request.job_id.clone();
+    let (tx, rx) = watch::channel(false);
+
+    {
+        let mut map = state.cancel_senders.lock().unwrap();
+        map.insert(job_id.clone(), tx);
+    }
+
+    let result = cosmic_media_core::start_download(request, rx, |progress| {
+        let _ = app.emit("cosmic://download-progress", progress);
+    })
+    .await;
+
+    {
+        let mut map = state.cancel_senders.lock().unwrap();
+        map.remove(&job_id);
+    }
+
+    result
+}
+
+#[tauri::command]
+async fn cancel_download(
+    state: State<'_, ActiveDownloads>,
+    job_id: String,
+) -> Result<(), EngineError> {
+    let map = state.cancel_senders.lock().unwrap();
+    if let Some(sender) = map.get(&job_id) {
+        let _ = sender.send(true);
+    }
+    Ok(())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .manage(ActiveDownloads {
+            cancel_senders: Mutex::new(HashMap::new()),
+        })
+        .invoke_handler(tauri::generate_handler![
+            discover_engines,
+            get_storage_report,
+            inspect_url,
+            start_download,
+            cancel_download
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

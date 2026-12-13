@@ -8,28 +8,43 @@
 - [x] Live-test `gallery-dl` (extractors, JSON metadata, image download, error handling)
 - [x] Live-test `ffmpeg` and `ffprobe` (inspection, muxing, audio extraction)
 - [x] Design Cosmic Media Core data contracts and safe process execution rules
-- [x] Initialize project skeleton, Git repository, and Phase 0 documentation
-- [ ] **Gate:** User review and approval before starting Phase 1
+- [x] Initialize project skeleton, Git repository, and Phase 0 documentation (`d3474e1`)
 
-## Phase 1: Tauri + React Shell & Cosmic Media Core Foundation
-- [ ] Install Rust (`rustup`) and MSVC C++ Build Tools on Windows
-- [ ] Initialize Vite + React + TypeScript frontend and Tauri v2 (`src-tauri/`)
-- [ ] Implement `crates/cosmic-media-core` engine discovery & `EngineCapabilities`
-- [ ] Implement Cosmic Cutz-matched `TitleBar`, `Sidebar`, and dark/light theme tokens
-- [ ] Verify real engine status & versions in UI + passing `cargo test`
+## Phase 1A: Technical Foundation & Engine Integration
+- [x] Verify environment and install minimal Rust (`1.100.1`), MSVC Build Tools (`17.14.46`), and Windows SDK (`10.0.26100.0`) with user approval
+- [x] Preserve all 9 UI design references in `design-references/`
+- [x] Initialize React, TypeScript, Vite, and Tauri v2 desktop project
+- [x] Implement `crates/cosmic-media-core` (engine discovery, ownership model, storage layout, URL validation, safe command spawning, `yt-dlp` / `gallery-dl` / `ffprobe` adapters)
+- [x] Build minimal Phase 1A technical verification UI (`src/App.tsx`)
+- [x] Verify `cargo test` (`5/5` passed), `npm run build`, live `phase1a_verify` smoke run, and live Tauri app end-to-end download + FFprobe verification
+- [x] Capture screenshots of running technical prototype and document `STORAGE_ARCHITECTURE.md`
+- [ ] **Gate:** User review and approval before starting Phase 1B
 
-## Phase 2: URL Inspection & Single-Media Download
-- [ ] Implement `YtDlpAdapter::inspect_url` (with `mhtml`/storyboard filtering)
-- [ ] Implement `YtDlpAdapter::download` with streaming `DownloadProgress` and cancellation
-- [ ] Verify downloaded media with `ffprobe` and surface `CompletedFile`
-- [ ] Build dynamic format/resolution/audio UI from `MediaInfo` (zero hardcoded resolutions)
+## Phase 1B: Design System & Application Shell
+- [ ] Prepare/review light & dark visual references for the app shell and homepage
+- [ ] Implement Windows system-font & Cosmic Blue token system (Light, Dark, Follow System)
+- [ ] Build the 4-destination sidebar (`Home`, `Explore`, `Downloads`, `Gallery`), title bar, and Settings trigger
+- [ ] Capture application screenshots and compare against approved references
 
-## Phase 3: Multi-Engine (`gallery-dl`), Queue & SQLite
-- [ ] Implement `GalleryDlAdapter` for image and gallery downloads
-- [ ] Add download queue with concurrency limit and retry/cancel
-- [ ] Add SQLite persistence for history and settings
+## Phase 2: Functional Homepage
+- [ ] Implement universal URL input with automatic platform detection
+- [ ] Connect capability-driven quality/format/audio controls and recent downloads list
 
-## Phase 4: Playlists, Polish & Cosmic Cutz Integration
-- [ ] Add playlist/gallery range selection and batch URLs
-- [ ] Run WCAG 2.2 AA contrast & keyboard navigation audit in both themes
-- [ ] Verify `cosmic-media-core` standalone build for Cosmic Cutz integration
+## Phase 3: Download Management
+- [ ] Implement active/queued/completed/failed tabs, concurrency queue, pause/resume/cancel/retry, and SQLite persistence
+
+## Phase 4: Explore
+- [ ] Implement channel/playlist/profile browsing with filtering and multi-select batch enqueueing
+
+## Phase 5: Multi-Platform Integration
+- [ ] Expand `gallery-dl` download pipeline and platform-specific warning/auth handling
+
+## Phase 6: Local Gallery
+- [ ] Implement local media library view (videos, images, audio, search, reveal in Explorer)
+
+## Phase 7: Settings, Engine Manager & Personalization
+- [ ] Implement Engine Manager (managed install, update, repair, remove, checksum & license tracking, storage breakdown, cache limits)
+
+## Phase 8: Packaging, Security, Licensing & Public Release
+- [ ] Build and verify Lite NSIS installer (`5–15 MB` target) and safe uninstaller
+- [ ] Complete exact binary license review before any Full Installer distribution

@@ -1,0 +1,20 @@
+[package]
+name = "cosmic-downloader"
+version = "0.1.0"
+description = "Cosmic Downloader — Phase 1A Technical Foundation"
+authors = ["Cosmic Downloader Contributors"]
+edition = "2021"
+
+[lib]
+name = "cosmic_downloader_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+cosmic-media-core = { path = "../crates/cosmic-media-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["sync"] }

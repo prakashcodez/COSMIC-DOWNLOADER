@@ -13,14 +13,20 @@
 
 ---
 
-## Phase 1: Tauri + React Shell & Cosmic Media Core Foundation
-- **Prerequisites:** Install Rust (`rustup`), MSVC C++ Build Tools, and initialize `package.json` + `src-tauri/`.
+## Phase 1A: Technical Foundation & Engine Integration *(Completed)*
 - **Scope:**
-  - Implement `crates/cosmic-media-core` with `EngineCapabilities`, binary discovery (`yt-dlp`, `gallery-dl`, `ffmpeg`, `ffprobe`, JS runtime), and safe process execution.
-  - Build the Cosmic Cutz-aligned desktop shell (`TitleBar`, `Sidebar`, dark/light theme toggle, real Engine Status indicator) with zero mock data.
+  - Installed minimal Rust (`1.100.1`), VS 2022 Build Tools (`17.14.46`), and Windows SDK (`10.0.26100.0`).
+  - Initialized Vite + React + TypeScript + Tauri v2 desktop project and preserved 9 design reference images in `design-references/`.
+  - Implemented `crates/cosmic-media-core` with `EngineOwnership` (`managed`, `external`, `missing`, `incompatible`), `%LOCALAPPDATA%\CosmicDownloader` storage reporting ([STORAGE_ARCHITECTURE.md](STORAGE_ARCHITECTURE.md)), URL inspection, download streaming, and `ffprobe` verification.
+  - Built minimal Phase 1A technical verification harness (`src/App.tsx`).
+- **Acceptance Criteria (Verified):**
+  - `cargo test` passes (`5/5`), `npm run build` passes, `cosmic-downloader.exe` release binary builds (`8.97 MB`), live Tauri app detects all 5 external tools, inspects `jNQXAC9IVRw`, downloads + merges `.mp4` (`746,207` bytes) + `.webp` thumbnail, and verifies `h264` + `aac` streams via `ffprobe`.
+
+## Phase 1B: Design System & Application Shell
+- **Scope:**
+  - Implement Cosmic Blue design tokens (`Light`, `Dark`, `Follow System`), Windows system typography, 4-tab sidebar (`Home`, `Explore`, `Downloads`, `Gallery`), title bar, and top-right Settings trigger.
 - **Acceptance Criteria:**
-  - `cargo test` passes for `cosmic-media-core` unit tests (argument building, error mapping, progress parsing).
-  - App launches in Tauri (`920×620` min size), displays real detected engine versions/warnings in the UI, and switches dark/light themes cleanly.
+  - App shell matches approved visual direction in both Light and Dark themes across `920×620` minimum and desktop sizes without clipping.
 
 ---
 
