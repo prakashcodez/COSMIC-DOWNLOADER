@@ -8,6 +8,7 @@ import {
   ClockCounterClockwise,
   DownloadSimple,
   FilmStrip,
+  Folder,
   FolderOpen,
   Lightning,
   LinkSimple,
@@ -34,6 +35,10 @@ import type {
 } from "../../types/mediaCore";
 
 const RECENT_STORAGE_KEY = "cosmic_downloader_recent_files";
+
+interface RecentDownloadEntry extends CompletedFile {
+  thumbnailUrl?: string | null;
+}
 
 function isTauriRuntime(): boolean {
   return (
@@ -67,6 +72,11 @@ function formatDuration(seconds: number | null | undefined): string {
   return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
+function parentFolderPath(filePath: string): string {
+  const idx = Math.max(filePath.lastIndexOf("\\"), filePath.lastIndexOf("/"));
+  return idx > 0 ? filePath.slice(0, idx) : filePath;
+}
+
 function parseInvokeError(err: unknown): EngineError {
   if (typeof err === "object" && err !== null && "summary" in err) {
     return err as EngineError;
@@ -91,7 +101,7 @@ function parseInvokeError(err: unknown): EngineError {
   };
 }
 
-function loadRecentFiles(): CompletedFile[] {
+function loadRecentFiles(): RecentDownloadEntry[] {
   try {
     const raw = localStorage.getItem(RECENT_STORAGE_KEY);
     if (!raw) return [];
@@ -102,7 +112,7 @@ function loadRecentFiles(): CompletedFile[] {
   }
 }
 
-function saveRecentFiles(items: CompletedFile[]): void {
+function saveRecentFiles(items: RecentDownloadEntry[]): void {
   try {
     localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(items.slice(0, 8)));
   } catch {
@@ -145,7 +155,7 @@ export function HomePage({
   const [audioFormat, setAudioFormat] = useState<"mp3" | "m4a" | "opus" | "flac">("mp3");
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
   const [completed, setCompleted] = useState<CompletedFile | null>(null);
-  const [recentFiles, setRecentFiles] = useState<CompletedFile[]>(loadRecentFiles);
+  const [recentFiles, setRecentFiles] = useState<RecentDownloadEntry[]>(loadRecentFiles);
   const [error, setError] = useState<EngineError | null>(null);
 
   useEffect(() => {
@@ -182,11 +192,12 @@ export function HomePage({
     return Boolean(eng?.supportsAudioExtraction && ffmpegReady);
   }, [mediaInfo, discovery]);
 
-  // Group real formats into clean, non-redundant quality buttons (never hardcoded!).
   const qualityButtons = useMemo<QualityButtonOption[]>(() => {
     if (!mediaInfo) return [];
     const candidates = mediaInfo.formats.filter((f: FormatOption) => {
-      if (audioMode === "video_only") return f.kind === "video_only" || f.kind === "video+audio";
+      if (audioMode === "video_only") {
+        return f.kind === "video_only" || f.kind === "video+audio";
+      }
       return f.kind === "video+audio" || f.kind === "video_only";
     });
 
@@ -198,7 +209,6 @@ export function HomePage({
         byHeight.set(fmt.height, fmt);
         continue;
       }
-      // Prefer video+audio or mp4 over webm when both share the same height
       const fmtScore = (fmt.kind === "video+audio" ? 2 : 0) + (fmt.ext === "mp4" ? 1 : 0);
       const exScore =
         (existing.kind === "video+audio" ? 2 : 0) + (existing.ext === "mp4" ? 1 : 0);
@@ -341,8 +351,12 @@ export function HomePage({
     try {
       const result = await invoke<CompletedFile>("start_download", { request });
       setCompleted(result);
+      const entry: RecentDownloadEntry = {
+        ...result,
+        thumbnailUrl: mediaInfo.thumbnailUrl,
+      };
       const updated = [
-        result,
+        entry,
         ...recentFiles.filter((r) => r.filePath !== result.filePath),
       ].slice(0, 8);
       setRecentFiles(updated);
@@ -386,8 +400,8 @@ export function HomePage({
         </div>
       )}
 
-      {/* Full-Banner Cosmic Blue Astronaut Hero + Universal URL Input */}
-      <section className="home-hero-banner" aria-label="Analyze and Download Media">
+      {/* Seamless Unboxed Cosmic Blue Astronaut Hero */}
+      <section className="home-hero-seamless" aria-label="Analyze and Download Media">
         <img
           src={resolvedTheme === "light" ? heroLight : heroDark}
           alt=""
@@ -396,471 +410,484 @@ export function HomePage({
         />
         <div className="home-hero-scrim" aria-hidden="true" />
 
-        <div className="home-hero-inner">
-          <div>
-            <h1 className="home-hero-title">
-              Download <span className="accent">anything.</span>
-            </h1>
-            <p className="home-hero-subtitle">
-              Paste a link from YouTube, Instagram, X, Pinterest, or any
-              supported platform to inspect qualities and save media locally.
-            </p>
-          </div>
+        <div className="home-hero-inner-wrap">
+          <div className="home-hero-inner">
+            <div>
+              <h1 className="home-hero-title">
+                Download <span className="accent">anything.</span>
+              </h1>
+              <p className="home-hero-subtitle">
+                Paste a link from YouTube, Instagram, X, Pinterest, or any
+                supported platform to download media in the best quality.
+              </p>
+            </div>
 
-          <form className="hero-url-row" onSubmit={handleAnalyze}>
-            <div className="url-input-shell">
-              <LinkSimple
-                size={18}
-                className="url-bar-icon"
-                aria-hidden="true"
-              />
-              <input
-                ref={urlInputRef}
-                className="url-bar-input"
-                type="url"
-                value={urlInput}
-                onChange={(e) => setUrlInput(e.target.value)}
-                placeholder="Paste a URL (YouTube, Instagram, X, Pinterest, etc.)"
-                aria-label="Media URL"
-                required
-              />
+            <form className="hero-url-row" onSubmit={handleAnalyze}>
+              <div className="url-input-shell">
+                <LinkSimple
+                  size={18}
+                  className="url-bar-icon"
+                  aria-hidden="true"
+                />
+                <input
+                  ref={urlInputRef}
+                  className="url-bar-input"
+                  type="url"
+                  value={urlInput}
+                  onChange={(e) => setUrlInput(e.target.value)}
+                  placeholder="Paste a URL (YouTube, Instagram, X, Pinterest, etc.)"
+                  aria-label="Media URL"
+                  required
+                />
 
-              {urlInput && (
+                {urlInput && (
+                  <button
+                    type="button"
+                    className="url-clear-btn"
+                    onClick={() => {
+                      setUrlInput("");
+                      setError(null);
+                    }}
+                    title="Clear URL"
+                    aria-label="Clear URL"
+                  >
+                    <X size={15} />
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  className="url-clear-btn"
-                  onClick={() => {
-                    setUrlInput("");
-                    setError(null);
-                  }}
-                  title="Clear URL"
-                  aria-label="Clear URL"
+                  className="paste-cta-btn"
+                  onClick={handlePasteClipboard}
+                  title="Paste link from clipboard"
+                  aria-label="Paste from clipboard"
                 >
-                  <X size={15} />
+                  <ClipboardText size={15} weight="duotone" />
+                  <span>Paste</span>
                 </button>
-              )}
+              </div>
 
               <button
-                type="button"
-                className="paste-cta-btn"
-                onClick={handlePasteClipboard}
-                title="Paste link from clipboard"
-                aria-label="Paste from clipboard"
+                type="submit"
+                className="btn btn-primary hero-analyze-btn"
+                disabled={inspecting || downloading || !urlInput.trim()}
               >
-                <ClipboardText size={15} weight="duotone" />
-                <span>Paste</span>
+                <MagnifyingGlass size={16} weight="bold" />
+                <span>{inspecting ? "Analyzing..." : "Analyze"}</span>
               </button>
-            </div>
+            </form>
 
-            <button
-              type="submit"
-              className="btn btn-primary hero-analyze-btn"
-              disabled={inspecting || downloading || !urlInput.trim()}
-            >
-              <MagnifyingGlass size={16} weight="bold" />
-              <span>{inspecting ? "Analyzing..." : "Analyze"}</span>
-            </button>
-          </form>
-
-          <div className="hero-badges-row">
-            <span className="hero-pill pill-blue">
-              <Lightning size={13} weight="fill" />
-              <span>
-                {mediaInfo
-                  ? `${mediaInfo.platform} · ${mediaInfo.engineId}`
-                  : "Auto-detect Platform"}
+            <div className="hero-badges-row">
+              <span className="hero-pill pill-blue">
+                <Lightning size={13} weight="fill" />
+                <span>
+                  {mediaInfo
+                    ? `${mediaInfo.platform} · ${mediaInfo.engineId}`
+                    : "Auto-detect Platform"}
+                </span>
               </span>
-            </span>
-            <span className="hero-pill pill-green">
-              <CheckCircle size={13} weight="fill" />
-              <span>Find Best Quality</span>
-            </span>
-            <span className="hero-pill pill-amber">
-              <ShieldCheck size={13} weight="fill" />
-              <span>Safe &amp; Local Download</span>
-            </span>
-            <button
-              type="button"
-              className="hero-sample-link"
-              onClick={() =>
-                setUrlInput("https://www.youtube.com/watch?v=jNQXAC9IVRw")
-              }
-            >
-              Use Public Sample
-            </button>
-          </div>
-
-          {error && (
-            <div className="error-box" role="alert" style={{ marginTop: 2 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <Warning size={16} weight="fill" />
-                <strong>
-                  [{error.category}] {error.summary}
-                </strong>
-                {error.exitCode != null && <span>(exit {error.exitCode})</span>}
-              </div>
-              {error.rawDetail && (
-                <div className="mono" style={{ marginTop: 4 }}>
-                  {error.rawDetail}
-                </div>
-              )}
+              <span className="hero-pill pill-green">
+                <CheckCircle size={13} weight="fill" />
+                <span>Find Best Quality</span>
+              </span>
+              <span className="hero-pill pill-amber">
+                <ShieldCheck size={13} weight="fill" />
+                <span>Safe &amp; Local Download</span>
+              </span>
             </div>
-          )}
+
+            {error && (
+              <div className="error-box" role="alert" style={{ marginTop: 2 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Warning size={16} weight="fill" />
+                  <strong>
+                    [{error.category}] {error.summary}
+                  </strong>
+                  {error.exitCode != null && <span>(exit {error.exitCode})</span>}
+                </div>
+                {error.rawDetail && (
+                  <div className="mono" style={{ marginTop: 4 }}>
+                    {error.rawDetail}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
-      {/* Dynamic Inspection & Button-Based Quality Selection Card */}
-      {mediaInfo && (
-        <section className="panel media-card" aria-label="Inspected Media">
-          <div className="media-card-top">
-            <div className="media-thumb-wrap">
-              {mediaInfo.thumbnailUrl ? (
-                <img src={mediaInfo.thumbnailUrl} alt={mediaInfo.title} />
-              ) : (
-                <FilmStrip size={32} />
-              )}
-              {mediaInfo.durationSeconds != null && (
-                <span className="media-duration-badge">
-                  {formatDuration(mediaInfo.durationSeconds)}
-                </span>
-              )}
-            </div>
-
-            <div className="media-details">
-              <div className="media-badges">
-                <span className="badge badge-ok">{mediaInfo.platform}</span>
-                <span className="badge">{mediaInfo.engineId}</span>
-                <span className="badge">{mediaInfo.kind}</span>
-                <span className="badge">
-                  {mediaInfo.formats.length} detected streams
-                </span>
-              </div>
-
-              <h2 className="media-title">{mediaInfo.title}</h2>
-              <div className="media-meta-line">
-                {mediaInfo.uploader ? `By ${mediaInfo.uploader} · ` : ""}
-                Duration: {formatDuration(mediaInfo.durationSeconds)}
-              </div>
-
-              <div className="media-controls">
-                {mediaInfo.engineId === "yt-dlp" && (
-                  <div className="selector-block">
-                    <span className="selector-label">Format &amp; Audio</span>
-                    <div
-                      className="pill-selector-group"
-                      role="group"
-                      aria-label="Format and audio selection"
-                    >
-                      <button
-                        type="button"
-                        className={`choice-pill ${
-                          audioMode === "video_audio" ? "is-selected" : ""
-                        }`}
-                        onClick={() => setAudioMode("video_audio")}
-                        disabled={downloading}
-                      >
-                        <FilmStrip size={14} />
-                        <span>Video + Audio</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={`choice-pill ${
-                          audioMode === "video_only" ? "is-selected" : ""
-                        }`}
-                        onClick={() => setAudioMode("video_only")}
-                        disabled={downloading}
-                      >
-                        <span>Video Only (No Audio)</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={`choice-pill ${
-                          audioMode === "audio_only" ? "is-selected" : ""
-                        }`}
-                        onClick={() => setAudioMode("audio_only")}
-                        disabled={downloading || !supportsAudioExtraction}
-                        title={
-                          supportsAudioExtraction
-                            ? "Extract audio track with FFmpeg"
-                            : "Requires FFmpeg"
-                        }
-                      >
-                        <MusicNotes size={14} />
-                        <span>Audio Only</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {audioMode === "audio_only" ? (
-                  <div className="selector-block">
-                    <span className="selector-label">Audio Format</span>
-                    <div
-                      className="pill-selector-group"
-                      role="group"
-                      aria-label="Audio format selection"
-                    >
-                      {(["mp3", "m4a", "opus", "flac"] as const).map((fmt) => (
-                        <button
-                          key={fmt}
-                          type="button"
-                          className={`choice-pill ${
-                            audioFormat === fmt ? "is-selected" : ""
-                          }`}
-                          onClick={() => setAudioFormat(fmt)}
-                          disabled={downloading}
-                        >
-                          {fmt.toUpperCase()}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+      <div className="home-content-band">
+        {/* Dynamic Inspection & Button-Based Quality Selection Card */}
+        {mediaInfo && (
+          <section className="panel media-card" aria-label="Inspected Media">
+            <div className="media-card-top">
+              <div className="media-thumb-wrap">
+                {mediaInfo.thumbnailUrl ? (
+                  <img src={mediaInfo.thumbnailUrl} alt={mediaInfo.title} />
                 ) : (
-                  <div className="selector-block">
-                    <span className="selector-label">
-                      Available Quality (Detected)
-                    </span>
-                    <div
-                      className="pill-selector-group"
-                      role="group"
-                      aria-label="Available quality selection"
-                    >
-                      {qualityButtons.map((q) => (
+                  <FilmStrip size={32} />
+                )}
+                {mediaInfo.durationSeconds != null && (
+                  <span className="media-duration-badge">
+                    {formatDuration(mediaInfo.durationSeconds)}
+                  </span>
+                )}
+              </div>
+
+              <div className="media-details">
+                <div className="media-badges">
+                  <span className="badge badge-ok">{mediaInfo.platform}</span>
+                  <span className="badge">{mediaInfo.engineId}</span>
+                  <span className="badge">{mediaInfo.kind}</span>
+                  <span className="badge">
+                    {mediaInfo.formats.length} detected streams
+                  </span>
+                </div>
+
+                <h2 className="media-title">{mediaInfo.title}</h2>
+                <div className="media-meta-line">
+                  {mediaInfo.uploader ? `By ${mediaInfo.uploader} · ` : ""}
+                  Duration: {formatDuration(mediaInfo.durationSeconds)}
+                </div>
+
+                <div className="media-controls">
+                  {mediaInfo.engineId === "yt-dlp" && (
+                    <div className="selector-block">
+                      <span className="selector-label">Format &amp; Audio</span>
+                      <div
+                        className="pill-selector-group"
+                        role="group"
+                        aria-label="Format and audio selection"
+                      >
                         <button
-                          key={q.key}
                           type="button"
                           className={`choice-pill ${
-                            selectedQualityKey === q.key ? "is-selected" : ""
+                            audioMode === "video_audio" ? "is-selected" : ""
                           }`}
-                          onClick={() => setSelectedQualityKey(q.key)}
+                          onClick={() => setAudioMode("video_audio")}
                           disabled={downloading}
                         >
-                          <span>{q.label}</span>
-                          {q.sizeBytes != null && (
-                            <small>{formatBytes(q.sizeBytes)}</small>
-                          )}
+                          <FilmStrip size={14} />
+                          <span>Video + Audio</span>
                         </button>
-                      ))}
+                        <button
+                          type="button"
+                          className={`choice-pill ${
+                            audioMode === "video_only" ? "is-selected" : ""
+                          }`}
+                          onClick={() => setAudioMode("video_only")}
+                          disabled={downloading}
+                        >
+                          <span>Video Only (No Audio)</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={`choice-pill ${
+                            audioMode === "audio_only" ? "is-selected" : ""
+                          }`}
+                          onClick={() => setAudioMode("audio_only")}
+                          disabled={downloading || !supportsAudioExtraction}
+                          title={
+                            supportsAudioExtraction
+                              ? "Extract audio track with FFmpeg"
+                              : "Requires FFmpeg"
+                          }
+                        >
+                          <MusicNotes size={14} />
+                          <span>Audio Only</span>
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
 
-                <div className="destination-action-row">
-                  <div className="destination-field">
-                    <label
-                      htmlFor="output-dir-input"
-                      className="selector-label"
-                    >
-                      Save To Folder
-                    </label>
-                    <div className="destination-input-wrap">
-                      <input
-                        id="output-dir-input"
-                        className="input"
-                        value={outputDir}
-                        onChange={(e) => setOutputDir(e.target.value)}
-                        placeholder="Select destination folder..."
-                        disabled={downloading}
-                      />
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={handleBrowseFolder}
-                        disabled={downloading}
+                  {audioMode === "audio_only" ? (
+                    <div className="selector-block">
+                      <span className="selector-label">Audio Format</span>
+                      <div
+                        className="pill-selector-group"
+                        role="group"
+                        aria-label="Audio format selection"
                       >
-                        <FolderOpen size={15} />
-                        <span>Browse</span>
-                      </button>
+                        {(["mp3", "m4a", "opus", "flac"] as const).map((fmt) => (
+                          <button
+                            key={fmt}
+                            type="button"
+                            className={`choice-pill ${
+                              audioFormat === fmt ? "is-selected" : ""
+                            }`}
+                            onClick={() => setAudioFormat(fmt)}
+                            disabled={downloading}
+                          >
+                            {fmt.toUpperCase()}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="selector-block">
+                      <span className="selector-label">
+                        Available Quality (Detected)
+                      </span>
+                      <div
+                        className="pill-selector-group"
+                        role="group"
+                        aria-label="Available quality selection"
+                      >
+                        {qualityButtons.map((q) => (
+                          <button
+                            key={q.key}
+                            type="button"
+                            className={`choice-pill ${
+                              selectedQualityKey === q.key ? "is-selected" : ""
+                            }`}
+                            onClick={() => setSelectedQualityKey(q.key)}
+                            disabled={downloading}
+                          >
+                            <span>{q.label}</span>
+                            {q.sizeBytes != null && (
+                              <small>{formatBytes(q.sizeBytes)}</small>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    style={{ height: 34, padding: "0 18px" }}
-                    onClick={handleDownload}
-                    disabled={
-                      downloading ||
-                      !outputDir.trim() ||
-                      mediaInfo.engineId !== "yt-dlp"
-                    }
-                    title={
-                      mediaInfo.engineId !== "yt-dlp"
-                        ? "gallery-dl downloads arrive in a later phase"
-                        : "Download and verify with FFprobe"
-                    }
-                  >
-                    <DownloadSimple size={16} weight="bold" />
-                    <span>{downloading ? "Downloading..." : "Download"}</span>
-                  </button>
+                  <div className="destination-action-row">
+                    <div className="destination-field">
+                      <label
+                        htmlFor="output-dir-input"
+                        className="selector-label"
+                      >
+                        Save To Folder
+                      </label>
+                      <div className="destination-input-wrap">
+                        <input
+                          id="output-dir-input"
+                          className="input"
+                          value={outputDir}
+                          onChange={(e) => setOutputDir(e.target.value)}
+                          placeholder="Select destination folder..."
+                          disabled={downloading}
+                        />
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={handleBrowseFolder}
+                          disabled={downloading}
+                        >
+                          <FolderOpen size={15} />
+                          <span>Browse</span>
+                        </button>
+                      </div>
+                    </div>
 
-                  {downloading && (
                     <button
                       type="button"
-                      className="btn btn-danger"
-                      onClick={handleCancel}
+                      className="btn btn-primary"
+                      style={{ height: 34, padding: "0 18px" }}
+                      onClick={handleDownload}
+                      disabled={
+                        downloading ||
+                        !outputDir.trim() ||
+                        mediaInfo.engineId !== "yt-dlp"
+                      }
+                      title={
+                        mediaInfo.engineId !== "yt-dlp"
+                          ? "gallery-dl downloads arrive in a later phase"
+                          : "Download and verify with FFprobe"
+                      }
                     >
-                      Cancel
+                      <DownloadSimple size={16} weight="bold" />
+                      <span>{downloading ? "Downloading..." : "Download"}</span>
                     </button>
-                  )}
+
+                    {downloading && (
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        onClick={handleCancel}
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
+
+            {mediaInfo.warnings.length > 0 && (
+              <div className="warn-box">
+                <strong>Extraction Warnings (Reported by Engine):</strong>
+                {mediaInfo.warnings.map((w, idx) => (
+                  <div key={idx} className="mono" style={{ marginTop: 3 }}>
+                    {w}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {progress && (
+              <div>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    fontSize: 12,
+                  }}
+                >
+                  <span>
+                    Stage: <strong>{progress.stage}</strong>
+                    {progress.streamLabel ? ` (${progress.streamLabel})` : ""}
+                    {progress.message ? ` — ${progress.message}` : ""}
+                  </span>
+                  <span>
+                    {progress.percent != null
+                      ? `${progress.percent.toFixed(1)}%`
+                      : formatBytes(progress.downloadedBytes)}
+                    {progress.totalBytes
+                      ? ` / ${formatBytes(progress.totalBytes)}`
+                      : ""}
+                    {progress.speedBytesPerSec
+                      ? ` · ${formatBytes(progress.speedBytesPerSec)}/s`
+                      : ""}
+                    {progress.etaSeconds != null
+                      ? ` · ETA ${progress.etaSeconds}s`
+                      : ""}
+                  </span>
+                </div>
+                <div className="progress-track">
+                  <div
+                    className="progress-fill"
+                    style={{ width: `${Math.min(100, progress.percent ?? 0)}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {completed && (
+              <div className="completed-card">
+                <div className="completed-info">
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <CheckCircle size={17} weight="fill" />
+                    <strong>
+                      Download Verified ({formatBytes(completed.sizeBytes)})
+                    </strong>
+                  </div>
+                  <span className="mono">{completed.filePath}</span>
+                  {completed.verified && (
+                    <span>
+                      FFprobe: {completed.verified.formatName} ·{" "}
+                      {completed.verified.durationSeconds?.toFixed(2) ?? "—"}s ·{" "}
+                      {completed.verified.streams
+                        .map(
+                          (s) =>
+                            `${s.codecType}: ${s.codecName}${
+                              s.width && s.height ? ` ${s.width}×${s.height}` : ""
+                            }`
+                        )
+                        .join(" | ")}
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => handleOpenFolder(completed.filePath)}
+                >
+                  <FolderOpen size={15} />
+                  <span>Open Folder</span>
+                </button>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Unified 3D Folder Platform Cards */}
+        <PlatformCards onSelectPlatform={handleSelectPlatform} />
+
+        {/* Recently Downloaded (with View All -> Downloads) */}
+        <section className="panel recent-panel" aria-label="Recently Downloaded">
+          <div className="section-heading">
+            <h2>
+              <ClockCounterClockwise size={17} weight="duotone" />
+              <span>Recently Downloaded</span>
+            </h2>
+            <button
+              type="button"
+              className="view-all-btn"
+              onClick={() => onNavigate("downloads")}
+            >
+              <span>View All</span>
+              <ArrowRight size={14} weight="bold" />
+            </button>
           </div>
 
-          {mediaInfo.warnings.length > 0 && (
-            <div className="warn-box">
-              <strong>Extraction Warnings (Reported by Engine):</strong>
-              {mediaInfo.warnings.map((w, idx) => (
-                <div key={idx} className="mono" style={{ marginTop: 3 }}>
-                  {w}
+          {recentFiles.length === 0 ? (
+            <div className="empty-state">
+              No downloads completed yet. Paste a link above and click Analyze
+              to start.
+            </div>
+          ) : (
+            <div className="recent-table-list">
+              {recentFiles.map((item) => (
+                <div className="recent-row" key={item.filePath}>
+                  <div className="recent-thumb">
+                    {item.thumbnailUrl ? (
+                      <img src={item.thumbnailUrl} alt="" />
+                    ) : (
+                      <FilmStrip size={18} />
+                    )}
+                    {item.verified?.durationSeconds != null && (
+                      <span className="recent-thumb-dur">
+                        {formatDuration(item.verified.durationSeconds)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="recent-main">
+                    <strong title={item.fileName}>{item.fileName}</strong>
+                    <span>
+                      {item.verified
+                        ? item.verified.streams
+                            .map((s) =>
+                              s.width && s.height
+                                ? `${s.height}p ${s.codecName}`
+                                : s.codecName
+                            )
+                            .join(" + ")
+                        : "Verified media"}
+                    </span>
+                  </div>
+                  <span className="badge badge-ok">
+                    {item.extension.toUpperCase()}
+                  </span>
+                  <span className="recent-size">
+                    {formatBytes(item.sizeBytes)}
+                  </span>
+                  <span
+                    className="recent-folder"
+                    title={parentFolderPath(item.filePath)}
+                  >
+                    <Folder size={13} />
+                    <span>{parentFolderPath(item.filePath)}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => handleOpenFolder(item.filePath)}
+                    title="Reveal file in Explorer"
+                  >
+                    <FolderOpen size={15} />
+                    <span>Open</span>
+                  </button>
                 </div>
               ))}
             </div>
           )}
-
-          {progress && (
-            <div>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  gap: 12,
-                  fontSize: 12,
-                }}
-              >
-                <span>
-                  Stage: <strong>{progress.stage}</strong>
-                  {progress.streamLabel ? ` (${progress.streamLabel})` : ""}
-                  {progress.message ? ` — ${progress.message}` : ""}
-                </span>
-                <span>
-                  {progress.percent != null
-                    ? `${progress.percent.toFixed(1)}%`
-                    : formatBytes(progress.downloadedBytes)}
-                  {progress.totalBytes
-                    ? ` / ${formatBytes(progress.totalBytes)}`
-                    : ""}
-                  {progress.speedBytesPerSec
-                    ? ` · ${formatBytes(progress.speedBytesPerSec)}/s`
-                    : ""}
-                  {progress.etaSeconds != null
-                    ? ` · ETA ${progress.etaSeconds}s`
-                    : ""}
-                </span>
-              </div>
-              <div className="progress-track">
-                <div
-                  className="progress-fill"
-                  style={{ width: `${Math.min(100, progress.percent ?? 0)}%` }}
-                />
-              </div>
-            </div>
-          )}
-
-          {completed && (
-            <div className="completed-card">
-              <div className="completed-info">
-                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  <CheckCircle size={17} weight="fill" />
-                  <strong>
-                    Download Verified ({formatBytes(completed.sizeBytes)})
-                  </strong>
-                </div>
-                <span className="mono">{completed.filePath}</span>
-                {completed.verified && (
-                  <span>
-                    FFprobe: {completed.verified.formatName} ·{" "}
-                    {completed.verified.durationSeconds?.toFixed(2) ?? "—"}s ·{" "}
-                    {completed.verified.streams
-                      .map(
-                        (s) =>
-                          `${s.codecType}: ${s.codecName}${
-                            s.width && s.height ? ` ${s.width}×${s.height}` : ""
-                          }`
-                      )
-                      .join(" | ")}
-                  </span>
-                )}
-              </div>
-
-              <button
-                type="button"
-                className="btn"
-                onClick={() => handleOpenFolder(completed.filePath)}
-              >
-                <FolderOpen size={15} />
-                <span>Open Folder</span>
-              </button>
-            </div>
-          )}
         </section>
-      )}
-
-      {/* Pure-Code 3D Tactile Folder Platform Cards */}
-      <PlatformCards onSelectPlatform={handleSelectPlatform} />
-
-      {/* Recently Downloaded (with View All -> Downloads) */}
-      <section className="panel recent-panel" aria-label="Recently Downloaded">
-        <div className="section-heading">
-          <h2>
-            <ClockCounterClockwise size={17} weight="duotone" />
-            <span>Recently Downloaded</span>
-          </h2>
-          <button
-            type="button"
-            className="view-all-btn"
-            onClick={() => onNavigate("downloads")}
-          >
-            <span>View All</span>
-            <ArrowRight size={14} weight="bold" />
-          </button>
-        </div>
-
-        {recentFiles.length === 0 ? (
-          <div className="empty-state">
-            No downloads completed yet. Paste a link above and click Analyze to
-            start.
-          </div>
-        ) : (
-          <div className="recent-table-list">
-            {recentFiles.map((item) => (
-              <div className="recent-row" key={item.filePath}>
-                <div className="recent-thumb" aria-hidden="true">
-                  <FilmStrip size={18} />
-                </div>
-                <div className="recent-main">
-                  <strong title={item.fileName}>{item.fileName}</strong>
-                  <span>
-                    {item.verified
-                      ? item.verified.streams
-                          .map((s) =>
-                            s.width && s.height
-                              ? `${s.height}p ${s.codecName}`
-                              : s.codecName
-                          )
-                          .join(" + ")
-                      : "Verified media"}
-                  </span>
-                </div>
-                <span className="badge">{item.extension.toUpperCase()}</span>
-                <span className="recent-path" title={item.filePath}>
-                  {formatBytes(item.sizeBytes)}
-                </span>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => handleOpenFolder(item.filePath)}
-                  title="Reveal file in Explorer"
-                >
-                  <FolderOpen size={15} />
-                  <span>Open</span>
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      </div>
     </div>
   );
 }

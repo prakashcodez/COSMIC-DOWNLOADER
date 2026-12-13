@@ -42,157 +42,192 @@ const PLATFORMS: PlatformDef[] = [
   },
 ];
 
+function FolderBackdropSvg({ id }: { id: PlatformDef["id"] }) {
+  return (
+    <svg
+      className="folder-shape-svg"
+      viewBox="0 0 220 144"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <path
+        className="folder-back-tab"
+        d="M16 4 H76 C84 4 89 9 94 16 L99 22 H204 C212.8 22 220 29.2 220 38 V128 C220 136.8 212.8 144 204 144 H16 C7.2 144 0 136.8 0 128 V20 C0 11.2 7.2 4 16 4 Z"
+      />
+      <rect
+        className="folder-front-pocket"
+        x="0.75"
+        y="22"
+        width="218.5"
+        height="121.25"
+        rx="16"
+      />
+      <line
+        className="folder-pocket-highlight"
+        x1="14"
+        y1="23"
+        x2="206"
+        y2="23"
+      />
+      <defs>
+        <clipPath id={`clip-${id}`}>
+          <rect x="0" y="22" width="220" height="122" rx="16" />
+        </clipPath>
+      </defs>
+    </svg>
+  );
+}
+
 function PlatformBadgeGlyph({ id }: { id: PlatformDef["id"] }) {
   switch (id) {
     case "youtube":
       return (
-        <svg viewBox="0 0 48 48" className="platform-3d-svg" aria-hidden="true">
+        <svg viewBox="0 0 56 56" className="platform-3d-svg" aria-hidden="true">
           <defs>
-            <linearGradient id="yt-grad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#ff3b30" />
-              <stop offset="100%" stopColor="#c8102e" />
+            <linearGradient id="yt-face" x1="0.1" y1="0" x2="0.9" y2="1">
+              <stop offset="0%" stopColor="#ff453a" />
+              <stop offset="60%" stopColor="#ef1d24" />
+              <stop offset="100%" stopColor="#b80d14" />
+            </linearGradient>
+            <linearGradient id="yt-edge" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#ff6b63" />
+              <stop offset="100%" stopColor="#8e0910" />
             </linearGradient>
           </defs>
+          {/* 3D Extruded Bottom Rim */}
+          <rect x="5" y="13" width="46" height="34" rx="12" fill="url(#yt-edge)" />
+          {/* Glossy Front Face */}
+          <rect x="5" y="9" width="46" height="34" rx="12" fill="url(#yt-face)" />
           <rect
-            x="4"
-            y="8"
-            width="40"
-            height="32"
+            x="6.2"
+            y="10.2"
+            width="43.6"
+            height="31.6"
             rx="11"
-            fill="url(#yt-grad)"
-          />
-          <rect
-            x="5"
-            y="9"
-            width="38"
-            height="30"
-            rx="10"
             fill="none"
-            stroke="rgba(255,255,255,0.28)"
+            stroke="rgba(255,255,255,0.34)"
             strokeWidth="1.2"
           />
-          <path d="M20 18.5 L31.5 24 L20 29.5 Z" fill="#ffffff" />
+          <path d="M23.5 19.8 L36 26 L23.5 32.2 Z" fill="#ffffff" />
         </svg>
       );
     case "instagram":
       return (
-        <svg viewBox="0 0 48 48" className="platform-3d-svg" aria-hidden="true">
+        <svg viewBox="0 0 56 56" className="platform-3d-svg" aria-hidden="true">
           <defs>
-            <linearGradient id="ig-grad" x1="0.1" y1="1" x2="0.9" y2="0">
+            <linearGradient id="ig-face" x1="0.15" y1="1" x2="0.85" y2="0">
               <stop offset="0%" stopColor="#f59e0b" />
-              <stop offset="45%" stopColor="#ec4899" />
+              <stop offset="48%" stopColor="#ec4899" />
               <stop offset="100%" stopColor="#7c3aed" />
             </linearGradient>
+            <linearGradient id="ig-edge" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#b45309" />
+              <stop offset="100%" stopColor="#5b21b6" />
+            </linearGradient>
           </defs>
+          <rect x="8" y="11" width="40" height="40" rx="12" fill="url(#ig-edge)" />
+          <rect x="8" y="7" width="40" height="40" rx="12" fill="url(#ig-face)" />
           <rect
-            x="6"
-            y="6"
-            width="36"
-            height="36"
+            x="9.2"
+            y="8.2"
+            width="37.6"
+            height="37.6"
             rx="11"
-            fill="url(#ig-grad)"
-          />
-          <rect
-            x="7"
-            y="7"
-            width="34"
-            height="34"
-            rx="10"
             fill="none"
-            stroke="rgba(255,255,255,0.3)"
+            stroke="rgba(255,255,255,0.36)"
             strokeWidth="1.2"
           />
           <rect
-            x="14.5"
-            y="14.5"
-            width="19"
-            height="19"
-            rx="6"
+            x="17"
+            y="16"
+            width="22"
+            height="22"
+            rx="6.8"
             fill="none"
             stroke="#ffffff"
-            strokeWidth="2.4"
+            strokeWidth="2.6"
           />
           <circle
-            cx="24"
-            cy="24"
-            r="4.5"
+            cx="28"
+            cy="27"
+            r="5.2"
             fill="none"
             stroke="#ffffff"
-            strokeWidth="2.4"
+            strokeWidth="2.6"
           />
-          <circle cx="30" cy="18" r="1.4" fill="#ffffff" />
+          <circle cx="34.8" cy="20.2" r="1.6" fill="#ffffff" />
         </svg>
       );
     case "x":
       return (
-        <svg viewBox="0 0 48 48" className="platform-3d-svg" aria-hidden="true">
+        <svg viewBox="0 0 56 56" className="platform-3d-svg" aria-hidden="true">
           <defs>
-            <linearGradient id="x-grad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#2c313c" />
-              <stop offset="100%" stopColor="#0f1115" />
+            <linearGradient id="x-face" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#323743" />
+              <stop offset="100%" stopColor="#101319" />
             </linearGradient>
           </defs>
+          <rect x="8" y="11" width="40" height="40" rx="12" fill="#07080b" />
+          <rect x="8" y="7" width="40" height="40" rx="12" fill="url(#x-face)" />
           <rect
-            x="6"
-            y="6"
-            width="36"
-            height="36"
+            x="9.2"
+            y="8.2"
+            width="37.6"
+            height="37.6"
             rx="11"
-            fill="url(#x-grad)"
-          />
-          <rect
-            x="7"
-            y="7"
-            width="34"
-            height="34"
-            rx="10"
             fill="none"
             stroke="rgba(255,255,255,0.22)"
             strokeWidth="1.2"
           />
           <path
-            d="M28.6 14.5h3.1l-6.8 7.8 8 11.2h-6.3l-4.9-6.5-5.6 6.5H13l7.3-8.4-7.7-10.6h6.4l4.4 5.9 5.2-5.9zm-1.1 17.1h1.7L18.4 16.3h-1.8l10.9 15.3z"
+            d="M33.2 17h3.4l-7.4 8.5 8.7 12h-6.8l-5.4-7-6.1 7h-3.4l8-9.1-8.4-11.4h7l4.8 6.4 5.6-6.4zm-1.2 18.4h1.9L22.1 19h-2l11.9 16.4z"
             fill="#ffffff"
           />
         </svg>
       );
     case "pinterest":
       return (
-        <svg viewBox="0 0 48 48" className="platform-3d-svg" aria-hidden="true">
+        <svg viewBox="0 0 56 56" className="platform-3d-svg" aria-hidden="true">
           <defs>
-            <linearGradient id="pin-grad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#f43f5e" />
-              <stop offset="100%" stopColor="#be123c" />
+            <linearGradient id="pin-face" x1="0.15" y1="0" x2="0.85" y2="1">
+              <stop offset="0%" stopColor="#fb4964" />
+              <stop offset="100%" stopColor="#b9102d" />
             </linearGradient>
           </defs>
-          <circle cx="24" cy="24" r="18" fill="url(#pin-grad)" />
+          <circle cx="28" cy="30.5" r="20" fill="#880b21" />
+          <circle cx="28" cy="26.5" r="20" fill="url(#pin-face)" />
           <circle
-            cx="24"
-            cy="24"
-            r="17"
+            cx="28"
+            cy="26.5"
+            r="18.8"
             fill="none"
-            stroke="rgba(255,255,255,0.28)"
+            stroke="rgba(255,255,255,0.34)"
             strokeWidth="1.2"
           />
           <path
-            d="M24.4 13.5c-5.7 0-8.9 3.8-8.9 7.6 0 1.9 1 4.1 2.7 4.8.3.1.4 0 .5-.3l.4-1.5c0-.2 0-.4-.2-.6-.6-.7-.9-1.7-.9-2.8 0-2.9 2.2-5.6 6-5.6 3.3 0 5.4 2.1 5.4 5.1 0 3.5-1.8 6-4.1 6-1.3 0-2.2-1.1-1.9-2.4.4-1.5 1.1-3.1 1.1-4.2 0-1-.5-1.8-1.6-1.8-1.3 0-2.3 1.3-2.3 3.1 0 1.1.4 1.9.4 1.9l-1.5 6.4c-.3 1.4-.1 3.3 0 3.7 0 .2.2.2.3.1.2-.2 1.9-2.4 2.5-4.4l.8-2.9c.7 1.3 2.5 2.4 4.4 2.4 5.8 0 9.8-5.3 9.8-12 0-6-5.1-10.6-11.9-10.6z"
+            d="M28.5 14.5c-6.5 0-10.1 4.3-10.1 8.6 0 2.2 1.1 4.6 3.1 5.4.3.1.5 0 .6-.4l.4-1.7c0-.2 0-.5-.2-.7-.7-.8-1-1.9-1-3.1 0-3.3 2.5-6.3 6.8-6.3 3.7 0 6.1 2.4 6.1 5.8 0 3.9-2 6.8-4.7 6.8-1.5 0-2.5-1.2-2.2-2.7.4-1.7 1.2-3.5 1.2-4.7 0-1.1-.6-2-1.8-2-1.4 0-2.6 1.5-2.6 3.5 0 1.3.4 2.1.4 2.1l-1.7 7.2c-.4 1.6-.1 3.7 0 4.1 0 .2.2.3.4.1.2-.2 2.2-2.7 2.8-5l.9-3.3c.8 1.5 2.8 2.7 5 2.7 6.6 0 11.1-6 11.1-13.6 0-6.8-5.8-12-13.5-12z"
             fill="#ffffff"
           />
         </svg>
       );
     case "more":
       return (
-        <svg viewBox="0 0 48 48" className="platform-3d-svg" aria-hidden="true">
+        <svg viewBox="0 0 56 56" className="platform-3d-svg" aria-hidden="true">
           <defs>
-            <linearGradient id="more-grad" x1="0" y1="0" x2="1" y2="1">
+            <linearGradient id="more-face" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#60a5fa" />
               <stop offset="100%" stopColor="#4f46e5" />
             </linearGradient>
           </defs>
-          <rect x="8" y="8" width="14" height="14" rx="4.5" fill="url(#more-grad)" />
-          <rect x="26" y="8" width="14" height="14" rx="4.5" fill="url(#more-grad)" opacity="0.88" />
-          <rect x="8" y="26" width="14" height="14" rx="4.5" fill="url(#more-grad)" opacity="0.88" />
-          <rect x="26" y="26" width="14" height="14" rx="4.5" fill="url(#more-grad)" />
+          <rect x="9" y="11" width="17" height="17" rx="5.5" fill="#3730a3" />
+          <rect x="30" y="11" width="17" height="17" rx="5.5" fill="#3730a3" />
+          <rect x="9" y="32" width="17" height="17" rx="5.5" fill="#3730a3" />
+          <rect x="30" y="32" width="17" height="17" rx="5.5" fill="#3730a3" />
+
+          <rect x="9" y="8" width="17" height="17" rx="5.5" fill="url(#more-face)" />
+          <rect x="30" y="8" width="17" height="17" rx="5.5" fill="url(#more-face)" opacity="0.92" />
+          <rect x="9" y="29" width="17" height="17" rx="5.5" fill="url(#more-face)" opacity="0.92" />
+          <rect x="30" y="29" width="17" height="17" rx="5.5" fill="url(#more-face)" />
         </svg>
       );
   }
@@ -214,18 +249,21 @@ export function PlatformCards({ onSelectPlatform }: PlatformCardsProps) {
             onClick={() => onSelectPlatform(p.hintUrl)}
             title={`Paste a ${p.name} URL in the input above`}
           >
-            <span className="platform-folder-tab" aria-hidden="true" />
+            <FolderBackdropSvg id={p.id} />
+
             <span className="platform-watermark" aria-hidden="true">
               <PlatformBadgeGlyph id={p.id} />
             </span>
 
-            <div className="platform-icon-3d">
-              <PlatformBadgeGlyph id={p.id} />
-            </div>
+            <div className="platform-folder-content">
+              <div className="platform-icon-3d">
+                <PlatformBadgeGlyph id={p.id} />
+              </div>
 
-            <div className="platform-card-copy">
-              <strong>{p.name}</strong>
-              <small>{p.subtitle}</small>
+              <div className="platform-card-copy">
+                <strong>{p.name}</strong>
+                <small>{p.subtitle}</small>
+              </div>
             </div>
           </button>
         ))}
