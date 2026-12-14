@@ -65,7 +65,22 @@ function isNativeWebmVideo(f: FormatOption): boolean {
   return ext === "webm" || /^(vp0?8|vp0?9|av01)/i.test(vcodec);
 }
 
-function formatHeightLabel(height: number): string {
+function formatResolutionTier(shortEdge: number): string {
+  if (shortEdge >= 2160) return "4K";
+  if (shortEdge >= 1440) return "QHD";
+  if (shortEdge >= 1080) return "Full HD";
+  if (shortEdge >= 720) return "HD";
+  if (shortEdge >= 480) return "SD";
+  return `${shortEdge}p`;
+}
+
+function formatHeightLabel(height: number, width?: number | null): string {
+  if (width != null && width > 0 && width < height) {
+    const tier = formatResolutionTier(width);
+    return tier === `${width}p`
+      ? `${width}p (Vertical)`
+      : `${width}p (${tier} · Vertical)`;
+  }
   if (height >= 2160) return `4K (${height}p)`;
   if (height >= 1440) return `${height}p (QHD)`;
   if (height >= 1080) return `${height}p (Full HD)`;
@@ -330,7 +345,7 @@ export function getQualityOptionsForFormat(
       const fpsNote = picked.fps && picked.fps >= 50 ? ` ${Math.round(picked.fps)}fps` : "";
       options.push({
         key: String(h),
-        label: `${formatHeightLabel(h)}${fpsNote}`,
+        label: `${formatHeightLabel(h, picked.width)}${fpsNote}`,
         description: mp4Compatible
           ? `${(picked.vcodec || "MP4").split(".")[0].toUpperCase()} native`
           : "FFmpeg MP4 mux",
@@ -377,7 +392,7 @@ export function getQualityOptionsForFormat(
       const fpsNote = picked.fps && picked.fps >= 50 ? ` ${Math.round(picked.fps)}fps` : "";
       options.push({
         key: String(h),
-        label: `${formatHeightLabel(h)}${fpsNote}`,
+        label: `${formatHeightLabel(h, picked.width)}${fpsNote}`,
         description: `${(picked.vcodec || "WebM").split(".")[0].toUpperCase()} native`,
         formatId: picked.formatId,
         maxHeight: h,
@@ -419,7 +434,7 @@ export function getQualityOptionsForFormat(
       const picked = pickBestRepresentative(fallbackByHeight.get(h)!, true);
       return {
         key: String(h),
-        label: `${formatHeightLabel(h)} (FFmpeg WebM)`,
+        label: `${formatHeightLabel(h, picked.width)} (FFmpeg WebM)`,
         description: "FFmpeg WebM transcode",
         formatId: null,
         maxHeight: h,

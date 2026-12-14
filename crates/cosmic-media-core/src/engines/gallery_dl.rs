@@ -78,6 +78,7 @@ pub(crate) struct ParsedGalleryDump {
     pub thumbnail_url: Option<String>,
     pub total_count: Option<u32>,
     pub items: Vec<ParsedGalleryEntry>,
+    pub redirect_urls: Vec<String>,
 }
 
 pub(crate) fn parse_gallery_dl_json(
@@ -117,13 +118,23 @@ pub(crate) fn parse_gallery_dl_json(
     let mut generic_count: Option<u32> = None;
     let mut error_messages: Vec<String> = Vec::new();
     let mut items = Vec::new();
+    let mut redirect_urls = Vec::new();
 
     for entry in entries {
         let Some(arr) = entry.as_array() else {
             continue;
         };
         let tag = arr.first().and_then(|v| v.as_i64()).unwrap_or(0);
-        if tag == -1 {
+        if tag == 6 {
+            if let Some(target_url) = arr
+                .get(1)
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+            {
+                redirect_urls.push(target_url.to_string());
+            }
+        } else if tag == -1 {
             if let Some(err_val) = arr.get(1) {
                 let msg = err_val
                     .get("message")
@@ -353,6 +364,7 @@ pub(crate) fn parse_gallery_dl_json(
         thumbnail_url,
         total_count,
         items,
+        redirect_urls,
     })
 }
 
@@ -393,25 +405,55 @@ fn now_unix_iso_fallback() -> String {
 }
 
 pub async fn inspect_url(gallery_dl_exe: &Path, url: &str) -> Result<MediaInfo, EngineError> {
-    let args = vec![
-        "-j".to_string(),
-        "--range".to_string(),
-        "1-10".to_string(),
-        url.to_string(),
-    ];
+    let mut current_url = url.to_string();
+    let mut dump_opt: Option<ParsedGalleryDump> = None;
+    let mut stderr_lines: Vec<String> = Vec::new();
 
-    let out = run_command_captured(gallery_dl_exe, &args, EngineId::GalleryDl).await?;
-    if out.exit_code != Some(0) {
-        return Err(classify_stderr_error(
-            EngineId::GalleryDl,
-            out.exit_code,
-            &out.stderr,
-        ));
+    for _hop in 0..3 {
+        let args = vec![
+            "-j".to_string(),
+            "--range".to_string(),
+            "1-10".to_string(),
+            current_url.clone(),
+        ];
+
+        let out = run_command_captured(gallery_dl_exe, &args, EngineId::GalleryDl).await?;
+        if out.exit_code != Some(0) {
+            return Err(classify_stderr_error(
+                EngineId::GalleryDl,
+                out.exit_code,
+                &out.stderr,
+            ));
+        }
+
+        let dump = parse_gallery_dl_json(&out.stdout, 1).map_err(|mut err| {
+            err.exit_code = out.exit_code;
+            err
+        })?;
+        stderr_lines = out
+            .stderr
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(|s| s.to_string())
+            .collect();
+
+        if dump.items.is_empty() && !dump.redirect_urls.is_empty() && dump.redirect_urls[0] != current_url {
+            current_url = dump.redirect_urls[0].clone();
+            continue;
+        }
+        dump_opt = Some(dump);
+        break;
     }
 
-    let dump = parse_gallery_dl_json(&out.stdout, 1).map_err(|mut err| {
-        err.exit_code = out.exit_code;
-        err
+    let dump = dump_opt.ok_or_else(|| {
+        EngineError::new(
+            ErrorCategory::ProcessFailed,
+            Some(EngineId::GalleryDl),
+            None,
+            "Unable to resolve gallery redirect URL.",
+            format!("Exceeded redirect hops from {url}"),
+            true,
+        )
     })?;
 
     let items: Vec<MediaItemSummary> = dump
@@ -450,7 +492,7 @@ pub async fn inspect_url(gallery_dl_exe: &Path, url: &str) -> Result<MediaInfo, 
         engine_id: EngineId::GalleryDl,
         platform: dump.category.clone(),
         extractor_key: Some(dump.category),
-        source_url: url.to_string(),
+        source_url: current_url,
         kind,
         id: "gallery".into(),
         title: dump.title,
@@ -459,12 +501,7 @@ pub async fn inspect_url(gallery_dl_exe: &Path, url: &str) -> Result<MediaInfo, 
         thumbnail_url: dump.thumbnail_url,
         formats,
         items,
-        warnings: out
-            .stderr
-            .lines()
-            .filter(|l| !l.trim().is_empty())
-            .map(|s| s.to_string())
-            .collect(),
+        warnings: stderr_lines,
     })
 }
 
@@ -862,5 +899,18 @@ mod tests {
         ]"#;
         let err = parse_gallery_dl_json(json, 1).unwrap_err();
         assert_eq!(err.category, ErrorCategory::NotFound);
+    }
+
+    #[test]
+    fn captures_tag_6_redirect_url_for_pin_it() {
+        let json = r#"[
+            [6, "https://www.pinterest.com/pin/1010073022696980147/", {"category": "pinterest", "subcategory": "pinit"}]
+        ]"#;
+        let dump = parse_gallery_dl_json(json, 1).unwrap();
+        assert!(dump.items.is_empty());
+        assert_eq!(
+            dump.redirect_urls,
+            vec!["https://www.pinterest.com/pin/1010073022696980147/"]
+        );
     }
 }

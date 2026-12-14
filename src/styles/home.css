@@ -149,6 +149,10 @@
   padding: 28px min(280px, 24%) 24px var(--space-6);
 }
 
+.app-body.is-sidebar-collapsed .home-hero-inner-wrap {
+  padding-right: var(--space-6);
+}
+
 .home-hero-inner {
   width: 100%;
   min-width: 0;

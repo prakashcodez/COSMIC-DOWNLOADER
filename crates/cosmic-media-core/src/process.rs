@@ -151,6 +151,11 @@ pub fn classify_stderr_error(
             ErrorCategory::DrmProtected,
             "This media is DRM-protected. Cosmic Downloader does not bypass DRM.".into(),
         )
+    } else if lower.contains("there is no video in this post") {
+        (
+            ErrorCategory::AuthRequired,
+            "Instagram image/carousel posts and private accounts require authenticated session cookies (Instagram API returns 401 Unauthorized without login). Public Instagram Reels are supported without login.".into(),
+        )
     } else if lower.contains("sign in")
         || lower.contains("cookies")
         || lower.contains("private")
@@ -159,7 +164,7 @@ pub fn classify_stderr_error(
     {
         (
             ErrorCategory::AuthRequired,
-            "Authentication or permission is required to access this media.".into(),
+            "Authentication or login session is required to access this media.".into(),
         )
     } else if lower.contains("timed out")
         || lower.contains("getaddrinfo")

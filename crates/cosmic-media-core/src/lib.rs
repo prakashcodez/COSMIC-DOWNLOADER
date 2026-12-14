@@ -154,6 +154,63 @@ pub fn filter_existing_files(paths: Vec<String>) -> Vec<String> {
     downloads_fs::filter_existing_files(paths)
 }
 
+pub fn get_available_disk_bytes(path: Option<String>) -> Result<u64, EngineError> {
+    let target = path
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(storage::resolve_default_downloads_dir);
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetDiskFreeSpaceExW(
+                lpDirectoryName: *const u16,
+                lpFreeBytesAvailableToCaller: *mut u64,
+                lpTotalNumberOfBytes: *mut u64,
+                lpTotalNumberOfFreeBytes: *mut u64,
+            ) -> i32;
+        }
+        let mut check_path = target.as_path();
+        while !check_path.exists() {
+            match check_path.parent() {
+                Some(p) => check_path = p,
+                None => break,
+            }
+        }
+        let wide: Vec<u16> = check_path
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut free_to_caller: u64 = 0;
+        let mut total_bytes: u64 = 0;
+        let mut total_free: u64 = 0;
+        let ok = unsafe {
+            GetDiskFreeSpaceExW(
+                wide.as_ptr(),
+                &mut free_to_caller,
+                &mut total_bytes,
+                &mut total_free,
+            )
+        };
+        if ok != 0 {
+            return Ok(free_to_caller);
+        }
+    }
+
+    Err(EngineError::new(
+        ErrorCategory::ProcessFailed,
+        None,
+        None,
+        "Unable to determine available disk space for the target folder.",
+        format!("Disk space check failed for {}", target.display()),
+        true,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::process::{classify_stderr_error, validate_http_url};

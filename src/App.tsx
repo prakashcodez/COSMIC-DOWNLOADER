@@ -137,22 +137,38 @@ export default function App() {
   }
 
   function renderMainContent() {
-    switch (activeRoute) {
-      case "home":
-        return (
+    return (
+      <>
+        <div
+          className="route-pane"
+          style={{ display: activeRoute === "home" ? "block" : "none" }}
+          aria-hidden={activeRoute !== "home"}
+        >
           <HomePage
             resolvedTheme={theme}
             discovery={discovery}
             onRefreshDiscovery={refreshDiscovery}
             onNavigate={setActiveRoute}
           />
-        );
-      case "explore":
-        return <ExplorePage onNavigate={setActiveRoute} />;
-      case "downloads":
-        return <DownloadsPage />;
-      case "gallery":
-        return (
+        </div>
+
+        <div
+          className="route-pane"
+          style={{ display: activeRoute === "explore" ? "block" : "none" }}
+          aria-hidden={activeRoute !== "explore"}
+        >
+          <ExplorePage onNavigate={setActiveRoute} />
+        </div>
+
+        <div
+          className="route-pane"
+          style={{ display: activeRoute === "downloads" ? "block" : "none" }}
+          aria-hidden={activeRoute !== "downloads"}
+        >
+          <DownloadsPage onBackToExplore={() => setActiveRoute("explore")} />
+        </div>
+
+        {activeRoute === "gallery" && (
           <PlaceholderPage
             eyebrow="Gallery"
             title="Local Media Gallery"
@@ -162,9 +178,9 @@ export default function App() {
             plannedPhase="Phase 6"
             icon={<Images size={20} strokeWidth={2} aria-hidden="true" />}
           />
-        );
-      case "settings":
-        return (
+        )}
+
+        {activeRoute === "settings" && (
           <PlaceholderPage
             eyebrow="Settings"
             title="Preferences, Engines & Storage"
@@ -174,10 +190,13 @@ export default function App() {
             plannedPhase="Phase 7"
             icon={<Settings size={20} strokeWidth={2} aria-hidden="true" />}
           />
-        );
-      case "diagnostics":
-        return <DiagnosticsPage onDiscoveryChange={setDiscovery} />;
-    }
+        )}
+
+        {activeRoute === "diagnostics" && (
+          <DiagnosticsPage onDiscoveryChange={setDiscovery} />
+        )}
+      </>
+    );
   }
 
   return (

@@ -1831,7 +1831,7 @@ export function HomePage({
             </div>
           ) : (
             <div className="recent-table-list">
-              {recentDownloads.map((item) => (
+              {recentDownloads.slice(0, 10).map((item) => (
                 <div className="recent-row" key={item.filePath}>
                   <div className="recent-thumb">
                     {item.thumbnailUrl ? (

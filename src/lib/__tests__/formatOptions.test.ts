@@ -190,6 +190,7 @@ describe("formatOptions", () => {
     assert.ok(best?.label.includes("(FFmpeg WebM)"));
     assert.equal(best?.formatId, null);
     assert.ok(q1920?.label.includes("(FFmpeg WebM)"));
+    assert.ok(q1920?.label.includes("1080p (Full HD · Vertical)"));
     assert.equal(q1920?.formatId, null);
     assert.equal(q1920?.maxHeight, 1920);
   });

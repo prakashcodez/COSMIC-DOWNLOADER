@@ -40,7 +40,10 @@ pub(crate) struct YtDlpExploreEntry {
 #[derive(Debug, Deserialize)]
 pub(crate) struct YtDlpExploreJson {
     #[serde(rename = "_type")]
-    _media_type: Option<String>,
+    media_type: Option<String>,
+    id: Option<String>,
+    url: Option<String>,
+    webpage_url: Option<String>,
     title: Option<String>,
     uploader: Option<String>,
     channel: Option<String>,
@@ -48,6 +51,10 @@ pub(crate) struct YtDlpExploreJson {
     thumbnail: Option<String>,
     #[serde(default)]
     thumbnails: Vec<YtDlpThumbnail>,
+    duration: Option<f64>,
+    upload_date: Option<String>,
+    view_count: Option<u64>,
+    ext: Option<String>,
     extractor_key: Option<String>,
     extractor: Option<String>,
     playlist_count: Option<u32>,
@@ -389,6 +396,42 @@ pub(crate) fn map_yt_dlp_explore_json(
         });
     }
 
+    // Fallback when user pastes a single video / Reel directly in Explore (yt-dlp returns _type: "video", entries: [])
+    if items.is_empty() && page_start == 1 && parsed.media_type.as_deref() != Some("playlist") {
+        let single_url = parsed
+            .webpage_url
+            .as_deref()
+            .or(parsed.url.as_deref())
+            .map(str::trim)
+            .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+            .unwrap_or(source_url);
+        if parsed.id.is_some() || parsed.title.is_some() || parsed.duration.is_some() {
+            items.push(ExploreItem {
+                id: parsed
+                    .id
+                    .clone()
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or_else(|| "single-item".into()),
+                index: 1,
+                title: parsed
+                    .title
+                    .clone()
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or_else(|| "Single Media Item".into()),
+                url: single_url.to_string(),
+                post_url: None,
+                media_kind: MediaKind::Video,
+                engine_id: EngineId::YtDlp,
+                duration_seconds: parsed.duration,
+                thumbnail_url: top_thumb.clone(),
+                uploader: top_uploader.clone(),
+                published_at: format_upload_date(parsed.upload_date.clone()),
+                view_count: parsed.view_count,
+                ext: parsed.ext.clone(),
+            });
+        }
+    }
+
     let page_end = page_start.saturating_add(page_size).saturating_sub(1);
     let has_more = total_count
         .map(|total| total > page_end)
@@ -546,43 +589,74 @@ impl GalleryDlExploreAdapter {
         page_start: u32,
         page_size: u32,
     ) -> Result<ExploreSourceResult, EngineError> {
-        let source_url = parsed_url.as_str();
+        let mut current_url_str = parsed_url.as_str().to_string();
+        let mut current_parsed_url = parsed_url.clone();
         let page_end = page_start.saturating_add(page_size).saturating_sub(1);
         let range_arg = format!("{page_start}-{page_end}");
 
-        let args = vec![
-            "-j".to_string(),
-            "--range".to_string(),
-            range_arg,
-            source_url.to_string(),
-        ];
+        let mut dump_opt = None;
+        let mut warnings: Vec<String> = Vec::new();
 
-        let out = run_command_captured(gallery_dl_exe, &args, EngineId::GalleryDl).await?;
-        if out.exit_code != Some(0) {
-            return Err(classify_stderr_error(
-                EngineId::GalleryDl,
-                out.exit_code,
-                &out.stderr,
-            ));
+        for _hop in 0..3 {
+            let args = vec![
+                "-j".to_string(),
+                "--range".to_string(),
+                range_arg.clone(),
+                current_url_str.clone(),
+            ];
+
+            let out = run_command_captured(gallery_dl_exe, &args, EngineId::GalleryDl).await?;
+            if out.exit_code != Some(0) {
+                return Err(classify_stderr_error(
+                    EngineId::GalleryDl,
+                    out.exit_code,
+                    &out.stderr,
+                ));
+            }
+
+            let dump = parse_gallery_dl_json(&out.stdout, page_start).map_err(|mut err| {
+                err.exit_code = out.exit_code;
+                err
+            })?;
+
+            warnings = out
+                .stderr
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(ToString::to_string)
+                .collect();
+
+            if dump.items.is_empty()
+                && !dump.redirect_urls.is_empty()
+                && dump.redirect_urls[0] != current_url_str
+            {
+                let next_str = dump.redirect_urls[0].clone();
+                if let Ok(next_parsed) = Url::parse(&next_str) {
+                    current_parsed_url = next_parsed;
+                }
+                current_url_str = next_str;
+                continue;
+            }
+            dump_opt = Some(dump);
+            break;
         }
 
-        let dump = parse_gallery_dl_json(&out.stdout, page_start).map_err(|mut err| {
-            err.exit_code = out.exit_code;
-            err
+        let dump = dump_opt.ok_or_else(|| {
+            EngineError::new(
+                ErrorCategory::ProcessFailed,
+                Some(EngineId::GalleryDl),
+                None,
+                "Unable to resolve gallery redirect URL.",
+                format!("Exceeded redirect hops from {}", parsed_url.as_str()),
+                true,
+            )
         })?;
-
-        let warnings: Vec<String> = out
-            .stderr
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .map(ToString::to_string)
-            .collect();
 
         let source_kind = if dump.subcategory.as_deref() == Some("board") {
             ExploreSourceKind::Board
         } else {
-            classify_source_kind(parsed_url, Some(&dump.category))
+            classify_source_kind(&current_parsed_url, Some(&dump.category))
         };
 
         let items: Vec<ExploreItem> = dump
@@ -613,8 +687,8 @@ impl GalleryDlExploreAdapter {
             .unwrap_or_else(|| items.len() == page_size as usize);
 
         Ok(ExploreSourceResult {
-            source_url: source_url.to_string(),
-            resolved_source_url: source_url.to_string(),
+            source_url: parsed_url.as_str().to_string(),
+            resolved_source_url: current_url_str,
             source_kind,
             platform: dump.category.clone(),
             extractor_key: Some(dump.category),

@@ -256,6 +256,7 @@ export const MediaViewerModal = forwardRef<
                 src={mediaSrc}
                 poster={thumbSrc}
                 controls
+                controlsList="nodownload"
                 autoPlay
                 preload="metadata"
                 onError={() => setMediaError(true)}
@@ -284,6 +285,7 @@ export const MediaViewerModal = forwardRef<
                   className="media-viewer-audio-el"
                   src={mediaSrc}
                   controls
+                  controlsList="nodownload"
                   autoPlay
                   preload="metadata"
                   onError={() => setMediaError(true)}

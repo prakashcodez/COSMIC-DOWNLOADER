@@ -20,17 +20,18 @@ import {
   Eye,
   Film,
   FolderOpen,
+  HardDrive,
   History,
   Image as ImageIcon,
   LayoutGrid,
   Link2,
   List,
   Loader2,
-  Plus,
   RefreshCw,
   RotateCcw,
   ScanSearch,
   Search,
+  ShieldAlert,
   Trash2,
   User,
   X,
@@ -296,8 +297,22 @@ function formatBytes(bytes: number | null | undefined): string {
   return `${val.toFixed(1)} ${units[idx]}`;
 }
 
+const MAX_EXPLORE_SELECTION = 50;
+
 function getItemKey(item: ExploreItem): string {
-  return `${item.id}::${item.index}::${item.url}`;
+  return item.url || `${item.id}::${item.index}`;
+}
+
+function normalizeCollectionRoot(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl.trim());
+    const p = u.pathname
+      .replace(/\/(videos|shorts|streams|playlists|posts|live|releases|podcasts|featured|community|about)\/?$/i, "")
+      .replace(/\/+$/, "");
+    return `${u.origin.toLowerCase()}${p.toLowerCase()}${u.search}`;
+  } catch {
+    return rawUrl.trim().toLowerCase();
+  }
 }
 
 function formatQueueStateLabel(q: BatchQueueItem): string {
@@ -389,6 +404,7 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
   const urlInputId = useId();
   const urlInputRef = useRef<HTMLInputElement | null>(null);
   const requestSeqRef = useRef(0);
+  const tabCacheRef = useRef<Record<string, ExploreSourceResult>>({});
 
   const [urlInput, setUrlInput] = useState("");
   const [selectedPlatform, setSelectedPlatform] =
@@ -401,7 +417,16 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
 
   const [result, setResult] = useState<ExploreSourceResult | null>(null);
   const [loadedItems, setLoadedItems] = useState<ExploreItem[]>([]);
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const [selectedEntries, setSelectedEntries] = useState<
+    Map<string, { item: ExploreItem; sourceUrl: string; platform: string }>
+  >(() => new Map());
+  const [selectionWarning, setSelectionWarning] = useState<string | null>(null);
+  const [confirmModal, setConfirmModal] = useState<{
+    open: boolean;
+    targetDir: string;
+    freeBytes: number | null;
+    loadingDisk: boolean;
+  }>({ open: false, targetDir: "", freeBytes: null, loadingDisk: false });
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [filterQuery, setFilterQuery] = useState("");
   const [mediaFilter, setMediaFilter] = useState<"all" | "video" | "image" | "audio">("all");
@@ -462,7 +487,8 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
       targetUrl: string,
       pageStart: number,
       append: boolean,
-      tabOverride?: ExploreChannelTab
+      tabOverride?: ExploreChannelTab,
+      forceRefresh = false
     ) => {
       const trimmed = targetUrl.trim();
       if (!isValidHttpUrl(trimmed)) {
@@ -490,6 +516,33 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
         return;
       }
 
+      const explicitUrlTab = inferYouTubeChannelTabFromUrl(trimmed);
+      const effectiveTab = looksLikeYouTubeChannelOrTabUrl(trimmed)
+        ? tabOverride ?? explicitUrlTab ?? channelTab
+        : undefined;
+
+      const rootKey = normalizeCollectionRoot(trimmed);
+      const tabCacheKey = `${rootKey}::${effectiveTab ?? "default"}`;
+      const prevRootKey = result ? normalizeCollectionRoot(result.sourceUrl) : null;
+      const isSameCollection = prevRootKey === rootKey;
+
+      if (!append && !forceRefresh && pageStart === 1) {
+        const cached = tabCacheRef.current[tabCacheKey];
+        if (cached) {
+          setError(null);
+          setResult(cached);
+          setLoadedItems(cached.items);
+          setBrokenThumbKeys(new Set());
+          setFilterQuery("");
+          setMediaFilter("all");
+          setSortMode("default");
+          setStatusMessage(
+            `Restored ${cached.items.length} cached item${cached.items.length === 1 ? "" : "s"} (${effectiveTab ?? cached.platform}).`
+          );
+          return;
+        }
+      }
+
       const seq = ++requestSeqRef.current;
       setError(null);
       if (append) {
@@ -498,11 +551,6 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
         setLoading(true);
         setStatusMessage("");
       }
-
-      const explicitUrlTab = inferYouTubeChannelTabFromUrl(trimmed);
-      const effectiveTab = looksLikeYouTubeChannelOrTabUrl(trimmed)
-        ? tabOverride ?? explicitUrlTab ?? channelTab
-        : undefined;
 
       try {
         const res = await invoke<ExploreSourceResult>("explore_source", {
@@ -523,15 +571,25 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
             const additions = res.items.filter(
               (item) => !existing.has(getItemKey(item))
             );
-            return [...prev, ...additions];
+            const merged = [...prev, ...additions];
+            tabCacheRef.current[tabCacheKey] = {
+              ...res,
+              sourceUrl: trimmed,
+              items: merged,
+            };
+            return merged;
           });
           setStatusMessage(
             `Loaded ${res.items.length} more item${res.items.length === 1 ? "" : "s"}.`
           );
         } else {
+          tabCacheRef.current[tabCacheKey] = res;
           setResult(res);
           setLoadedItems(res.items);
-          setSelectedKeys(new Set());
+          if (!isSameCollection) {
+            setSelectedEntries(new Map());
+            setSelectionWarning(null);
+          }
           setBrokenThumbKeys(new Set());
           setHandoffTitleHint(null);
           setFilterQuery("");
@@ -585,7 +643,7 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
         }
       }
     },
-    [channelTab, tauriAvailable]
+    [channelTab, result, tauriAvailable]
   );
 
   // Consume pendingExploreHandoff from Home immediately
@@ -610,7 +668,8 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
       setUrlInput(url);
       setResult(null);
       setLoadedItems([]);
-      setSelectedKeys(new Set());
+      setSelectedEntries(new Map());
+      setSelectionWarning(null);
       requestAnimationFrame(() => urlInputRef.current?.focus());
     }
   }, [clearExploreHandoff, pendingExploreHandoff, runExploreSource]);
@@ -691,14 +750,28 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
     );
   }
 
-  function toggleItemSelection(key: string) {
-    setSelectedKeys((prev) => {
-      const next = new Set(prev);
+  function toggleItemSelection(item: ExploreItem) {
+    if (!result) return;
+    const key = getItemKey(item);
+    setSelectedEntries((prev) => {
+      const next = new Map(prev);
       if (next.has(key)) {
         next.delete(key);
-      } else {
-        next.add(key);
+        setSelectionWarning(null);
+        return next;
       }
+      if (next.size >= MAX_EXPLORE_SELECTION) {
+        setSelectionWarning(
+          `Batch selection is capped at ${MAX_EXPLORE_SELECTION} items. Deselect some items before adding more.`
+        );
+        return prev;
+      }
+      setSelectionWarning(null);
+      next.set(key, {
+        item,
+        sourceUrl: result.sourceUrl,
+        platform: result.platform,
+      });
       return next;
     });
   }
@@ -739,66 +812,93 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
     return copy;
   }, [filterQuery, loadedItems, mediaFilter, sortMode]);
 
-  function handleSelectAll() {
-    setSelectedKeys((prev) => {
-      const next = new Set(prev);
-      for (const item of filteredItems) {
-        next.add(getItemKey(item));
-      }
-      return next;
-    });
-  }
-
-  function handleSelectFirstN(count: number) {
-    setSelectedKeys(new Set(filteredItems.slice(0, count).map(getItemKey)));
-  }
-
-  function handleInvertSelection() {
-    setSelectedKeys((prev) => {
-      const next = new Set(prev);
-      for (const item of filteredItems) {
-        const key = getItemKey(item);
-        if (next.has(key)) next.delete(key);
-        else next.add(key);
-      }
-      return next;
-    });
-  }
-
-  function handleClearSelection() {
-    setSelectedKeys(new Set());
-  }
-
-  async function handleQueueSingleItem(item: ExploreItem) {
-    if (!result) return;
-    let targetDir = downloadsDir;
-    if (!targetDir.trim() && tauriAvailable) {
-      const picked = await browseDownloadsDir();
-      if (!picked) return;
-      targetDir = picked;
-    }
-    const added = enqueueExploreItems({
-      sourceUrl: result.sourceUrl,
-      platform: result.platform,
-      items: [item],
-      formatChoice,
-      qualityKey,
-      outputDir: targetDir || undefined,
-    });
-    setStatusMessage(
-      added > 0
-        ? `Queued "${item.title}" for download.`
-        : `"${item.title}" is already queued.`
-    );
-  }
-
-  const selectedItems = useMemo(
-    () => loadedItems.filter((item) => selectedKeys.has(getItemKey(item))),
-    [loadedItems, selectedKeys]
+  const allVisibleSelected = useMemo(
+    () =>
+      filteredItems.length > 0 &&
+      filteredItems.every((item) => selectedEntries.has(getItemKey(item))),
+    [filteredItems, selectedEntries]
   );
 
-  async function handleDownloadSelected() {
-    if (!result || selectedItems.length === 0) return;
+  function handleToggleSelectAll() {
+    if (!result) return;
+    if (allVisibleSelected) {
+      setSelectedEntries((prev) => {
+        const next = new Map(prev);
+        for (const item of filteredItems) {
+          next.delete(getItemKey(item));
+        }
+        return next;
+      });
+      setSelectionWarning(null);
+      return;
+    }
+
+    setSelectedEntries((prev) => {
+      const next = new Map(prev);
+      let capped = false;
+      for (const item of filteredItems) {
+        const key = getItemKey(item);
+        if (next.has(key)) continue;
+        if (next.size >= MAX_EXPLORE_SELECTION) {
+          capped = true;
+          break;
+        }
+        next.set(key, {
+          item,
+          sourceUrl: result.sourceUrl,
+          platform: result.platform,
+        });
+      }
+      setSelectionWarning(
+        capped
+          ? `Selection reached the ${MAX_EXPLORE_SELECTION}-item batch limit. Please select up to ${MAX_EXPLORE_SELECTION} items per batch.`
+          : null
+      );
+      return next;
+    });
+  }
+
+  function handlePickFirstN(count: number) {
+    if (!result) return;
+    const clamped = Math.min(count, MAX_EXPLORE_SELECTION);
+    setSelectedEntries((prev) => {
+      const next = new Map(prev);
+      let capped = false;
+      for (const item of filteredItems.slice(0, clamped)) {
+        const key = getItemKey(item);
+        if (next.has(key)) continue;
+        if (next.size >= MAX_EXPLORE_SELECTION) {
+          capped = true;
+          break;
+        }
+        next.set(key, {
+          item,
+          sourceUrl: result.sourceUrl,
+          platform: result.platform,
+        });
+      }
+      setSelectionWarning(
+        capped
+          ? `Selection reached the ${MAX_EXPLORE_SELECTION}-item batch limit. Please select up to ${MAX_EXPLORE_SELECTION} items per batch.`
+          : null
+      );
+      return next;
+    });
+  }
+
+  const selectedEntryList = useMemo(
+    () => Array.from(selectedEntries.values()),
+    [selectedEntries]
+  );
+
+  async function handleOpenConfirmDownload() {
+    if (selectedEntryList.length === 0) return;
+    if (selectedEntryList.length > MAX_EXPLORE_SELECTION) {
+      setSelectionWarning(
+        `Please select up to ${MAX_EXPLORE_SELECTION} items before downloading.`
+      );
+      return;
+    }
 
     let targetDir = downloadsDir;
     if (!targetDir.trim() && tauriAvailable) {
@@ -807,20 +907,82 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
       targetDir = picked;
     }
 
-    const added = enqueueExploreItems({
-      sourceUrl: result.sourceUrl,
-      platform: result.platform,
-      items: selectedItems,
-      formatChoice,
-      qualityKey,
-      outputDir: targetDir || undefined,
+    setConfirmModal({
+      open: true,
+      targetDir: targetDir || "Default Downloads",
+      freeBytes: null,
+      loadingDisk: tauriAvailable,
     });
 
-    if (added > 0) {
+    if (tauriAvailable) {
+      try {
+        const free = await invoke<number>("get_available_disk_bytes", {
+          path: targetDir.trim() ? targetDir : null,
+        });
+        setConfirmModal((prev) => ({
+          ...prev,
+          freeBytes: free,
+          loadingDisk: false,
+        }));
+      } catch {
+        setConfirmModal((prev) => ({
+          ...prev,
+          freeBytes: null,
+          loadingDisk: false,
+        }));
+      }
+    }
+  }
+
+  function handleConfirmStartDownloads() {
+    if (selectedEntryList.length === 0) return;
+
+    const grouped = new Map<
+      string,
+      { sourceUrl: string; platform: string; items: ExploreItem[] }
+    >();
+    for (const entry of selectedEntryList) {
+      const bucket = grouped.get(entry.sourceUrl) ?? {
+        sourceUrl: entry.sourceUrl,
+        platform: entry.platform,
+        items: [],
+      };
+      bucket.items.push(entry.item);
+      grouped.set(entry.sourceUrl, bucket);
+    }
+
+    let totalAdded = 0;
+    const outputDir =
+      downloadsDir.trim() ||
+      (confirmModal.targetDir !== "Default Downloads"
+        ? confirmModal.targetDir
+        : undefined);
+
+    for (const group of grouped.values()) {
+      totalAdded += enqueueExploreItems({
+        sourceUrl: group.sourceUrl,
+        platform: group.platform,
+        items: group.items,
+        formatChoice,
+        qualityKey,
+        outputDir,
+      });
+    }
+
+    setConfirmModal({
+      open: false,
+      targetDir: "",
+      freeBytes: null,
+      loadingDisk: false,
+    });
+
+    if (totalAdded > 0) {
       setStatusMessage(
-        `Queued ${added} item${added === 1 ? "" : "s"} for download.`
+        `Queued ${totalAdded} item${totalAdded === 1 ? "" : "s"} for download.`
       );
-      setSelectedKeys(new Set());
+      setSelectedEntries(new Map());
+      setSelectionWarning(null);
+      onNavigate?.("downloads");
     } else {
       setStatusMessage("Selected items are already queued or downloading.");
     }
@@ -895,10 +1057,10 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
         </div>
 
         <div className="explore-header-actions">
-          {selectedPlatform !== "all" && (
+          {(selectedPlatform !== "all" || result) && (
             <button
               type="button"
-              className="btn"
+              className="btn explore-back-btn"
               onClick={() => {
                 setSelectedPlatform("all");
                 setResult(null);
@@ -906,15 +1068,17 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
                 setError(null);
               }}
             >
-              <ArrowLeft size={14} aria-hidden="true" />
-              <span>All Platforms</span>
+              <ArrowLeft size={15} aria-hidden="true" />
+              <span>Back to Platforms</span>
             </button>
           )}
           {result && (
             <button
               type="button"
               className="btn"
-              onClick={() => void runExploreSource(result.sourceUrl, 1, false)}
+              onClick={() =>
+                void runExploreSource(result.sourceUrl, 1, false, undefined, true)
+              }
               disabled={loading || loadingMore}
             >
               <RefreshCw
@@ -1362,9 +1526,9 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
               </div>
             </div>
 
-            {result.warnings.length > 0 && (
+            {import.meta.env.DEV && result.warnings.length > 0 && (
               <div className="warn-box explore-source-warnings">
-                <strong>Source Warnings:</strong>
+                <strong>Source Warnings (Dev Only):</strong>
                 {result.warnings.map((w, idx) => (
                   <div key={idx} className="mono">
                     {w}
@@ -1374,48 +1538,58 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
             )}
           </section>
 
+          {selectionWarning && (
+            <div className="warn-box explore-selection-warning" role="alert">
+              <ShieldAlert size={15} aria-hidden="true" />
+              <span>{selectionWarning}</span>
+            </div>
+          )}
+
           {/* Toolbar */}
           <section
             className="explore-toolbar"
             aria-label="Selection and Download Options"
           >
             <div className="explore-toolbar-group">
-                <button
-                type="button"
-                className="btn"
-                onClick={handleSelectAll}
-                disabled={filteredItems.length === 0}
-              >
-                Select {filterQuery || mediaFilter !== "all" ? "Filtered" : "All"} ({filteredItems.length})
-              </button>
               <button
                 type="button"
                 className="btn"
-                onClick={() => handleSelectFirstN(10)}
+                onClick={handleToggleSelectAll}
                 disabled={filteredItems.length === 0}
-                title="Select first 10 visible items"
               >
-                First 10
+                {allVisibleSelected
+                  ? `Deselect All (${filteredItems.length})`
+                  : `Select All (${Math.min(filteredItems.length, MAX_EXPLORE_SELECTION)})`}
               </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={handleInvertSelection}
-                disabled={filteredItems.length === 0}
-                title="Invert visible selection"
+
+              <div className="explore-preset-select-wrap">
+                <ThemedSelect
+                  value="pick"
+                  onChange={(val) => {
+                    const n = Number(val);
+                    if (Number.isFinite(n) && n > 0) {
+                      handlePickFirstN(n);
+                    }
+                  }}
+                  ariaLabel="Quick select count"
+                  disabled={filteredItems.length === 0}
+                  options={[
+                    { value: "pick", label: "Quick Select..." },
+                    { value: "10", label: "First 10 items" },
+                    { value: "20", label: "First 20 items" },
+                    { value: "30", label: "First 30 items" },
+                    { value: "40", label: "First 40 items" },
+                    { value: "50", label: "First 50 (Max)" },
+                  ]}
+                />
+              </div>
+
+              <span
+                className={`explore-selected-bubble ${
+                  selectedEntryList.length >= MAX_EXPLORE_SELECTION ? "is-cap" : ""
+                }`}
               >
-                Invert
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={handleClearSelection}
-                disabled={selectedKeys.size === 0}
-              >
-                Clear
-              </button>
-              <span className="badge badge-kind">
-                {selectedKeys.size} selected
+                {selectedEntryList.length} / {MAX_EXPLORE_SELECTION} selected
               </span>
 
               <div
@@ -1450,7 +1624,7 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
               </div>
             </div>
 
-            <div className="explore-toolbar-controls">
+            <div className="explore-download-dock">
               <div className="explore-select-wrap">
                 <ThemedSelect
                   value={formatChoice}
@@ -1473,7 +1647,7 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
 
               <div
                 className="explore-folder-pill"
-                title={downloadsDir || "No folder selected"}
+                title={downloadsDir || "Default Downloads"}
               >
                 <FolderOpen size={14} aria-hidden="true" />
                 <span className="explore-folder-path">
@@ -1493,11 +1667,11 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => void handleDownloadSelected()}
-                disabled={selectedItems.length === 0}
+                onClick={() => void handleOpenConfirmDownload()}
+                disabled={selectedEntryList.length === 0}
               >
                 <Download size={15} aria-hidden="true" />
-                <span>Download Selected ({selectedItems.length})</span>
+                <span>Download ({selectedEntryList.length})</span>
               </button>
             </div>
           </section>
@@ -1602,7 +1776,7 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
               {filteredItems.map((item) => {
                 const key = getItemKey(item);
                 const checkboxId = `explore-item-${key.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
-                const isSelected = selectedKeys.has(key);
+                const isSelected = selectedEntries.has(key);
                 const durationLabel = formatDuration(item.durationSeconds);
                 const viewsLabel = formatViewCount(item.viewCount);
                 const showThumb =
@@ -1633,16 +1807,16 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
                           id={checkboxId}
                           type="checkbox"
                           className="explore-item-checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleItemSelection(key)}
                           aria-label={`Select ${item.title}`}
+                          checked={isSelected}
+                          onChange={() => toggleItemSelection(item)}
                         />
                       </label>
 
                       <button
                         type="button"
                         className="explore-item-thumb-btn"
-                        onClick={() => toggleItemSelection(key)}
+                        onClick={() => toggleItemSelection(item)}
                         tabIndex={-1}
                         aria-hidden="true"
                       >
@@ -1722,7 +1896,7 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
                         )}
                       </div>
 
-                      {queueItem ? (
+                      {queueItem && (
                         <div className="explore-item-transfer">
                           <div className="explore-item-transfer-head">
                             <span
@@ -1799,17 +1973,6 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
                             </span>
                           </div>
                         </div>
-                      ) : (
-                        <div className="explore-item-quick-actions">
-                          <button
-                            type="button"
-                            className="btn explore-mini-btn"
-                            onClick={() => void handleQueueSingleItem(item)}
-                          >
-                            <Plus size={12} aria-hidden="true" />
-                            <span>Add to Queue</span>
-                          </button>
-                        </div>
                       )}
                     </div>
                   </article>
@@ -1841,6 +2004,100 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
             </div>
           )}
         </>
+      )}
+
+      {/* Pre-Download Confirmation & Disk Storage Preflight Modal */}
+      {confirmModal.open && (
+        <div
+          className="explore-confirm-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="explore-confirm-title"
+        >
+          <div className="explore-confirm-modal">
+            <div className="explore-confirm-head">
+              <h2 id="explore-confirm-title">Confirm Batch Download</h2>
+              <button
+                type="button"
+                className="explore-icon-clear-btn"
+                aria-label="Close confirmation dialog"
+                onClick={() =>
+                  setConfirmModal((prev) => ({ ...prev, open: false }))
+                }
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="explore-confirm-summary">
+              <div className="explore-confirm-row">
+                <span>Selected Media Items</span>
+                <strong>
+                  {selectedEntryList.length} item
+                  {selectedEntryList.length === 1 ? "" : "s"}
+                </strong>
+              </div>
+              <div className="explore-confirm-row">
+                <span>Format &amp; Quality</span>
+                <strong>
+                  {formatChoice.toUpperCase()} ·{" "}
+                  {qualitySelectOptions.find((q) => q.value === qualityKey)
+                    ?.label ?? qualityKey}
+                </strong>
+              </div>
+              <div className="explore-confirm-row">
+                <span>Destination Folder</span>
+                <strong className="mono">{confirmModal.targetDir}</strong>
+              </div>
+              <div className="explore-confirm-row">
+                <span>
+                  <HardDrive size={13} aria-hidden="true" /> Available Disk Space
+                </span>
+                <strong>
+                  {confirmModal.loadingDisk
+                    ? "Checking drive..."
+                    : confirmModal.freeBytes != null
+                    ? formatBytes(confirmModal.freeBytes)
+                    : "Unavailable"}
+                </strong>
+              </div>
+            </div>
+
+            {confirmModal.freeBytes != null &&
+              confirmModal.freeBytes < 2 * 1024 * 1024 * 1024 && (
+                <div className="warn-box">
+                  <ShieldAlert size={15} aria-hidden="true" />
+                  <span>
+                    Low free storage detected ({formatBytes(confirmModal.freeBytes)} remaining). Consider reducing item count or picking a lower resolution.
+                  </span>
+                </div>
+              )}
+
+            <p className="explore-confirm-note">
+              You can monitor live download progress, pause, cancel, or return back to Explore anytime from the Downloads view.
+            </p>
+
+            <div className="explore-confirm-actions">
+              <button
+                type="button"
+                className="btn"
+                onClick={() =>
+                  setConfirmModal((prev) => ({ ...prev, open: false }))
+                }
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleConfirmStartDownloads}
+              >
+                <Download size={15} aria-hidden="true" />
+                <span>Start Download ({selectedEntryList.length})</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

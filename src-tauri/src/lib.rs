@@ -190,6 +190,11 @@ async fn filter_existing_files(paths: Vec<String>) -> Vec<String> {
 }
 
 #[tauri::command]
+async fn get_available_disk_bytes(path: Option<String>) -> Result<u64, EngineError> {
+    cosmic_media_core::get_available_disk_bytes(path)
+}
+
+#[tauri::command]
 async fn read_clipboard_text() -> Result<String, EngineError> {
     #[cfg(windows)]
     {
@@ -269,7 +274,8 @@ pub fn run() {
             probe_media_details,
             open_with_default_app,
             move_to_recycle_bin,
-            filter_existing_files
+            filter_existing_files,
+            get_available_disk_bytes
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

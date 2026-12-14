@@ -3,6 +3,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import {
   AlertTriangle,
   Archive,
+  ArrowLeft,
   CheckCircle2,
   ExternalLink,
   File as FileIcon,
@@ -14,7 +15,10 @@ import {
   Loader2,
   Maximize2,
   Music,
+  Pause,
+  Play,
   RefreshCw,
+  RotateCcw,
   Search,
   Trash2,
   X,
@@ -163,13 +167,23 @@ function delayMs(ms: number): Promise<void> {
   });
 }
 
-export function DownloadsPage() {
+export interface DownloadsPageProps {
+  onBackToExplore?: () => void;
+}
+
+export function DownloadsPage({ onBackToExplore }: DownloadsPageProps = {}) {
   const {
     tauriAvailable,
     downloadsDir,
+    items: queueItems,
     recentDownloads,
     removeRecentByPath,
     pruneDeletedRecentDownloads,
+    pauseItem,
+    resumeItem,
+    cancelItem,
+    retryItem,
+    removeItem,
   } = useDownloadQueue();
 
   const [scanResult, setScanResult] = useState<DownloadsScanResult | null>(null);
@@ -615,6 +629,16 @@ export function DownloadsPage() {
         </div>
 
         <div className="downloads-header-actions">
+          {onBackToExplore && (
+            <button
+              type="button"
+              className="btn downloads-back-explore-btn"
+              onClick={onBackToExplore}
+            >
+              <ArrowLeft size={15} aria-hidden="true" />
+              <span>Back to Explore</span>
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-primary"
@@ -761,6 +785,133 @@ export function DownloadsPage() {
           })}
         </div>
       </section>
+
+      {/* Active Downloads / Queue Tasks Section */}
+      {(() => {
+        const activeOrPending = queueItems.filter(
+          (q) => q.downloadState !== "completed"
+        );
+        if (activeOrPending.length === 0) return null;
+        return (
+          <section
+            className="panel downloads-active-tasks"
+            aria-label="Active Download Tasks"
+          >
+            <div className="downloads-active-head">
+              <div className="downloads-active-title">
+                <Loader2
+                  size={15}
+                  className={
+                    activeOrPending.some((q) => q.downloadState === "downloading")
+                      ? "is-spinning"
+                      : ""
+                  }
+                  aria-hidden="true"
+                />
+                <h2>Active Tasks</h2>
+                <span className="badge badge-kind">
+                  {activeOrPending.length} task
+                  {activeOrPending.length === 1 ? "" : "s"}
+                </span>
+              </div>
+              {onBackToExplore && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={onBackToExplore}
+                >
+                  <ArrowLeft size={14} aria-hidden="true" />
+                  <span>Return to Explore</span>
+                </button>
+              )}
+            </div>
+
+            <div className="downloads-active-list">
+              {activeOrPending.map((task) => {
+                const pct = task.progress?.percent ?? null;
+                return (
+                  <div key={task.id} className="downloads-active-row">
+                    <div className="downloads-active-meta">
+                      <strong title={task.title}>{task.title}</strong>
+                      <span className="downloads-active-sub">
+                        {task.platform} ·{" "}
+                        {task.downloadState === "failed"
+                          ? task.error?.summary ?? "Failed"
+                          : task.progress?.message ?? task.downloadState}
+                        {pct != null ? ` (${pct.toFixed(0)}%)` : ""}
+                      </span>
+                    </div>
+
+                    <div className="downloads-active-progress-wrap">
+                      <progress
+                        className="downloads-active-progress"
+                        max={100}
+                        value={pct ?? undefined}
+                        aria-label={`Progress for ${task.title}`}
+                      />
+                    </div>
+
+                    <div className="downloads-active-controls">
+                      {task.downloadState === "downloading" && (
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => pauseItem(task.id)}
+                          title="Pause"
+                        >
+                          <Pause size={13} aria-hidden="true" />
+                        </button>
+                      )}
+                      {task.downloadState === "paused" && (
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={() => resumeItem(task.id)}
+                          title="Resume"
+                        >
+                          <Play size={13} aria-hidden="true" />
+                        </button>
+                      )}
+                      {(task.downloadState === "queued" ||
+                        task.downloadState === "downloading") && (
+                        <button
+                          type="button"
+                          className="btn btn-danger"
+                          onClick={() => cancelItem(task.id)}
+                          title="Cancel"
+                        >
+                          <X size={13} aria-hidden="true" />
+                        </button>
+                      )}
+                      {(task.downloadState === "failed" ||
+                        task.downloadState === "cancelled") && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn"
+                            onClick={() => retryItem(task.id)}
+                            title="Retry"
+                          >
+                            <RotateCcw size={13} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn"
+                            onClick={() => removeItem(task.id)}
+                            title="Dismiss"
+                          >
+                            <Trash2 size={13} aria-hidden="true" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Main Split: Grid/List on Left + Sticky Preview & Details Panel on Right */}
       <div className="downloads-split">
@@ -1070,6 +1221,7 @@ export function DownloadsPage() {
                         : undefined
                     }
                     controls
+                    controlsList="nodownload"
                     preload="metadata"
                     onError={() => setInlineMediaError(true)}
                   />
@@ -1102,6 +1254,7 @@ export function DownloadsPage() {
                       className="preview-audio-el"
                       src={convertFileSrc(selectedItem.filePath)}
                       controls
+                      controlsList="nodownload"
                       preload="metadata"
                       onError={() => setInlineMediaError(true)}
                     />
