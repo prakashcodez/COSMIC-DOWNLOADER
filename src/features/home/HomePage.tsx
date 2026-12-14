@@ -8,11 +8,13 @@ import {
   Clipboard,
   Clock,
   Compass,
+  Cpu,
   Download,
   ExternalLink,
   Film,
   Folder,
   FolderOpen,
+  HardDrive,
   Image as ImageIcon,
   Link2,
   ListPlus,
@@ -27,9 +29,8 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import heroDark from "../../assets/hero-astronaut-dark.png";
-import heroLight from "../../assets/hero-astronaut-light.png";
-import { PlatformCards } from "../../components/PlatformCards";
+import heroDark from "../../assets/0880bd3a-e6bb-41d6-a9df-63804cd6e280.png";
+import heroLight from "../../assets/4a10f2c0-1d83-4457-a2e4-de8f366558b8.png";
 import {
   ThemedSelect,
   type ThemedSelectOption,
@@ -62,7 +63,6 @@ import type {
   DownloadRequest,
   EngineDiscoveryReport,
   EngineError,
-  ExplorePlatformId,
   MediaInfo,
 } from "../../types/mediaCore";
 
@@ -448,13 +448,6 @@ export function HomePage({
     }
   }
 
-  function handleSelectPlatform(platformId: ExplorePlatformId) {
-    handoffToExplore(
-      { url: "", platformId, autoRun: false },
-      () => onNavigate("explore")
-    );
-  }
-
   function handleMoveCollectionToExplore(url: string, titleHint?: string) {
     setUrlInput("");
     setMediaInfo(null);
@@ -791,9 +784,19 @@ export function HomePage({
         aria-label="Analyze and Download Media"
       >
         <img
-          src={resolvedTheme === "light" ? heroLight : heroDark}
+          src={heroLight}
           alt=""
-          className="home-hero-bg"
+          className={`home-hero-bg home-hero-bg-light ${
+            resolvedTheme === "light" ? "is-active" : ""
+          }`}
+          aria-hidden="true"
+        />
+        <img
+          src={heroDark}
+          alt=""
+          className={`home-hero-bg home-hero-bg-dark ${
+            resolvedTheme === "dark" ? "is-active" : ""
+          }`}
           aria-hidden="true"
         />
         <div className="home-hero-scrim" aria-hidden="true" />
@@ -1297,8 +1300,64 @@ export function HomePage({
           </section>
         )}
 
-        {/* 3D Platform Cards */}
-        <PlatformCards onSelectPlatform={handleSelectPlatform} />
+        {/* Compact Real-Time Download Statistics Strip */}
+        <section className="home-stats-strip" aria-label="Download Statistics">
+          <div className="home-stat-card">
+            <div className="home-stat-icon stat-blue" aria-hidden="true">
+              <CheckCircle2 size={16} />
+            </div>
+            <div className="home-stat-copy">
+              <strong>{recentDownloads.length}</strong>
+              <span>Saved Downloads</span>
+            </div>
+          </div>
+
+          <div className="home-stat-card">
+            <div className="home-stat-icon stat-indigo" aria-hidden="true">
+              <HardDrive size={16} />
+            </div>
+            <div className="home-stat-copy">
+              <strong>
+                {formatBytes(
+                  recentDownloads.reduce(
+                    (sum, item) => sum + (item.sizeBytes ?? 0),
+                    0
+                  )
+                )}
+              </strong>
+              <span>Total Saved Size</span>
+            </div>
+          </div>
+
+          <div className="home-stat-card">
+            <div className="home-stat-icon stat-amber" aria-hidden="true">
+              <ListPlus size={16} />
+            </div>
+            <div className="home-stat-copy">
+              <strong>
+                {batchItems.length}
+                {batchStats.active > 0 ? ` (${batchStats.active} active)` : ""}
+              </strong>
+              <span>Batch Queue</span>
+            </div>
+          </div>
+
+          <div className="home-stat-card">
+            <div className="home-stat-icon stat-green" aria-hidden="true">
+              <Cpu size={16} />
+            </div>
+            <div className="home-stat-copy">
+              <strong>
+                {discovery
+                  ? `${
+                      discovery.engines.filter((e) => e.ready).length
+                    } / ${discovery.engines.length}`
+                  : "Checking..."}
+              </strong>
+              <span>Engines Ready</span>
+            </div>
+          </div>
+        </section>
 
         {/* Home Bottom Batch Queue Panel (10-20+ Items Usable) */}
         <section className="panel batch-panel" aria-label="Batch Download Queue">

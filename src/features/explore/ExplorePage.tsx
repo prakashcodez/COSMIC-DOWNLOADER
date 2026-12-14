@@ -24,12 +24,11 @@ import {
   Link2,
   List,
   Loader2,
-  MessageSquare,
   RefreshCw,
   RotateCcw,
+  Search,
   Sparkles,
   User,
-  Video,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -38,7 +37,11 @@ import instagram3d from "../../assets/platforms/instagram-3d.png";
 import x3d from "../../assets/platforms/x-3d.png";
 import pinterest3d from "../../assets/platforms/pinterest-3d.png";
 import tiktok3d from "../../assets/platforms/tiktok-3d.png";
-import { FolderPlatformCard } from "../../components/PlatformCards";
+import reddit3d from "../../assets/platforms/reddit-3d.png";
+import {
+  FolderPlatformCard,
+  type PlatformFolderVisualId,
+} from "../../components/PlatformCards";
 import type { AppRoute } from "../../components/layout/TopBar";
 import {
   ThemedSelect,
@@ -100,7 +103,8 @@ function looksLikeYouTubeChannelOrTabUrl(url: string): boolean {
 }
 
 interface ExplorePlatformMeta {
-  id: Exclude<ExplorePlatformId, "all">;
+  id: ExplorePlatformId;
+  visualId: PlatformFolderVisualId;
   name: string;
   subtitle: string;
   sectionTitle: string;
@@ -115,6 +119,7 @@ interface ExplorePlatformMeta {
 const EXPLORE_PLATFORMS: ExplorePlatformMeta[] = [
   {
     id: "youtube",
+    visualId: "youtube",
     name: "YouTube",
     subtitle: "Videos, Shorts & Playlists",
     sectionTitle: "YouTube Channels, Shorts & Playlists",
@@ -125,6 +130,7 @@ const EXPLORE_PLATFORMS: ExplorePlatformMeta[] = [
   },
   {
     id: "instagram",
+    visualId: "instagram",
     name: "Instagram",
     subtitle: "Posts, Reels & Stories",
     sectionTitle: "Instagram Profiles, Reels & Posts",
@@ -135,6 +141,7 @@ const EXPLORE_PLATFORMS: ExplorePlatformMeta[] = [
   },
   {
     id: "x",
+    visualId: "x",
     name: "X (Twitter)",
     subtitle: "Posts, Videos & GIFs",
     sectionTitle: "X Profiles, Media & Threads",
@@ -145,6 +152,7 @@ const EXPLORE_PLATFORMS: ExplorePlatformMeta[] = [
   },
   {
     id: "pinterest",
+    visualId: "pinterest",
     name: "Pinterest",
     subtitle: "Pins, Videos & Boards",
     sectionTitle: "Pinterest Boards & Pins",
@@ -155,6 +163,7 @@ const EXPLORE_PLATFORMS: ExplorePlatformMeta[] = [
   },
   {
     id: "tiktok",
+    visualId: "tiktok",
     name: "TikTok",
     subtitle: "Videos & Profiles",
     sectionTitle: "TikTok Creator Profiles & Videos",
@@ -165,28 +174,18 @@ const EXPLORE_PLATFORMS: ExplorePlatformMeta[] = [
   },
   {
     id: "reddit",
+    visualId: "reddit",
     name: "Reddit",
     subtitle: "Posts & Media",
     sectionTitle: "Reddit Subreddits & Media Posts",
     sectionHint: "Paste a subreddit or post URL containing video, GIFs, or image galleries.",
     placeholder: "Paste a Reddit subreddit or post URL...",
-    fallbackIcon: MessageSquare,
-    tileBg: "linear-gradient(145deg, #fb923c 0%, #f97316 55%, #ea580c 100%)",
+    pngSrc: reddit3d,
     cardClass: "plat-reddit",
   },
   {
-    id: "vimeo",
-    name: "Vimeo",
-    subtitle: "Videos & Showcases",
-    sectionTitle: "Vimeo Channels & Showcases",
-    sectionHint: "Paste a Vimeo showcase, channel, or creator link.",
-    placeholder: "Paste a Vimeo showcase, channel, or video URL...",
-    fallbackIcon: Video,
-    tileBg: "linear-gradient(145deg, #38bdf8 0%, #0ea5e9 55%, #0284c7 100%)",
-    cardClass: "plat-vimeo",
-  },
-  {
     id: "soundcloud",
+    visualId: "soundcloud",
     name: "SoundCloud",
     subtitle: "Audio & Playlists",
     sectionTitle: "SoundCloud Sets, Tracks & Artists",
@@ -195,6 +194,17 @@ const EXPLORE_PLATFORMS: ExplorePlatformMeta[] = [
     fallbackIcon: AudioLines,
     tileBg: "linear-gradient(145deg, #fb923c 0%, #ea580c 55%, #c2410c 100%)",
     cardClass: "plat-soundcloud",
+  },
+  {
+    id: "all",
+    visualId: "more",
+    name: "More Coming Soon",
+    subtitle: "New platforms on the way",
+    sectionTitle: "Universal Collection & Link Explorer",
+    sectionHint: "Paste any supported channel, playlist, profile, board, or gallery URL above.",
+    placeholder: "Paste any supported channel, playlist, or gallery URL...",
+    fallbackIcon: Sparkles,
+    cardClass: "plat-more",
   },
 ];
 
@@ -368,6 +378,8 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
   const [loadedItems, setLoadedItems] = useState<ExploreItem[]>([]);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [filterQuery, setFilterQuery] = useState("");
+  const [mediaFilter, setMediaFilter] = useState<"all" | "video" | "image" | "audio">("all");
   const [brokenThumbKeys, setBrokenThumbKeys] = useState<Set<string>>(
     new Set()
   );
@@ -625,8 +637,28 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
     });
   }
 
+  const filteredItems = useMemo(() => {
+    const q = filterQuery.trim().toLowerCase();
+    return loadedItems.filter((item) => {
+      if (mediaFilter !== "all" && item.mediaKind !== mediaFilter) {
+        return false;
+      }
+      if (q) {
+        const hay = `${item.title} ${item.uploader ?? ""} ${item.id}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [filterQuery, loadedItems, mediaFilter]);
+
   function handleSelectAll() {
-    setSelectedKeys(new Set(loadedItems.map(getItemKey)));
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      for (const item of filteredItems) {
+        next.add(getItemKey(item));
+      }
+      return next;
+    });
   }
 
   function handleClearSelection() {
@@ -909,14 +941,14 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
           <div className="explore-platforms-grid">
             {EXPLORE_PLATFORMS.map((plat) => (
               <FolderPlatformCard
-                key={plat.id}
-                visualId={plat.id}
+                key={plat.visualId}
+                visualId={plat.visualId}
                 clipPrefix="explore"
                 name={plat.name}
                 subtitle={plat.subtitle}
                 iconPngSrc={plat.pngSrc}
                 fallbackIcon={plat.fallbackIcon}
-                selected={selectedPlatform === plat.id}
+                selected={selectedPlatform !== "all" && selectedPlatform === plat.id}
                 onClick={() => {
                   setSelectedPlatform(plat.id);
                   setError(null);
@@ -1085,13 +1117,13 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
             aria-label="Selection and Download Options"
           >
             <div className="explore-toolbar-group">
-              <button
+                <button
                 type="button"
                 className="btn"
                 onClick={handleSelectAll}
-                disabled={loadedItems.length === 0}
+                disabled={filteredItems.length === 0}
               >
-                Select All ({loadedItems.length})
+                Select {filterQuery || mediaFilter !== "all" ? "Filtered" : "All"} ({filteredItems.length})
               </button>
               <button
                 type="button"
@@ -1189,6 +1221,54 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
             </div>
           </section>
 
+          {/* In-Collection Keyword & Media-Type Filter Bar */}
+          {loadedItems.length > 0 && (
+            <div className="explore-filter-bar" role="region" aria-label="Filter loaded items">
+              <div className="explore-filter-search">
+                <Search size={14} aria-hidden="true" />
+                <input
+                  type="text"
+                  value={filterQuery}
+                  onChange={(e) => setFilterQuery(e.target.value)}
+                  placeholder="Filter loaded items by title or creator..."
+                  aria-label="Filter loaded items"
+                />
+                {filterQuery && (
+                  <button
+                    type="button"
+                    className="explore-filter-clear"
+                    onClick={() => setFilterQuery("")}
+                    aria-label="Clear filter"
+                  >
+                    <X size={13} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              <div className="explore-filter-chips" role="group" aria-label="Media type filter">
+                {(
+                  [
+                    { id: "all", label: "All" },
+                    { id: "video", label: "Videos" },
+                    { id: "image", label: "Images" },
+                    { id: "audio", label: "Audio" },
+                  ] as const
+                ).map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    className={`explore-channel-tab-btn ${
+                      mediaFilter === chip.id ? "is-active" : ""
+                    }`}
+                    onClick={() => setMediaFilter(chip.id)}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Items Grid / List */}
           {loadedItems.length === 0 ? (
             <div className="explore-empty-state">
@@ -1196,6 +1276,23 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
               <p>
                 The source returned 0 entries. Try a direct channel{" "}
                 <code>/videos</code> tab, playlist URL, or another board.
+              </p>
+            </div>
+          ) : filteredItems.length === 0 ? (
+            <div className="explore-empty-state">
+              <h2>No items match your filter</h2>
+              <p>
+                Try clearing the search text or switching back to{" "}
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setFilterQuery("");
+                    setMediaFilter("all");
+                  }}
+                >
+                  All Media
+                </button>
               </p>
             </div>
           ) : (
@@ -1206,7 +1303,7 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
                   : "explore-items-list"
               }
             >
-              {loadedItems.map((item) => {
+              {filteredItems.map((item) => {
                 const key = getItemKey(item);
                 const checkboxId = `explore-item-${key.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
                 const isSelected = selectedKeys.has(key);
