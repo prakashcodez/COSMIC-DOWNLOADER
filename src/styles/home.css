@@ -4,7 +4,7 @@
   width: 100%;
   min-width: 0;
   display: grid;
-  gap: 24px;
+  gap: 8px;
   padding-bottom: var(--space-8);
 }
 
@@ -39,7 +39,7 @@
 .home-hero-seamless {
   position: relative;
   width: 100%;
-  min-height: 416px;
+  min-height: 392px;
   overflow: hidden;
   display: flex;
   align-items: flex-start;
@@ -127,7 +127,7 @@
   min-width: 0;
   max-width: 1180px;
   margin: 0 auto;
-  padding: 36px var(--space-6) 44px;
+  padding: 28px var(--space-6) 24px;
 }
 
 .home-hero-inner {
@@ -261,13 +261,60 @@
   gap: 10px;
 }
 
-.hero-secondary-cta {
+.hero-batch-cta {
   height: 44px;
   padding: 0 18px;
   border-radius: 11px;
+  border: 1px solid #4338ca;
+  background: linear-gradient(180deg, #6366f1 0%, #4f46e5 58%, #4338ca 100%);
+  color: #ffffff;
   font-size: 13.5px;
   font-weight: 600;
-  box-shadow: var(--shadow-sm);
+  box-shadow:
+    0 4px 12px rgba(79, 70, 229, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  transition: transform 140ms var(--ease-standard),
+    box-shadow 140ms var(--ease-standard);
+}
+
+.hero-batch-cta:hover:not(:disabled) {
+  background: linear-gradient(180deg, #818cf8 0%, #6366f1 58%, #4f46e5 100%);
+  border-color: #4f46e5;
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 7px 16px rgba(79, 70, 229, 0.34);
+}
+
+.hero-batch-cta:disabled {
+  opacity: 0.6;
+}
+
+.hero-analyze-cta {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 11px;
+  border: 1px solid #0e7490;
+  background: linear-gradient(180deg, #06b6d4 0%, #0891b2 58%, #0e7490 100%);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow:
+    0 4px 12px rgba(8, 145, 178, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  transition: transform 140ms var(--ease-standard),
+    box-shadow 140ms var(--ease-standard);
+}
+
+.hero-analyze-cta:hover:not(:disabled) {
+  background: linear-gradient(180deg, #22d3ee 0%, #06b6d4 58%, #0891b2 100%);
+  border-color: #0891b2;
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 7px 16px rgba(8, 145, 178, 0.34);
+}
+
+.hero-analyze-cta:disabled {
+  opacity: 0.6;
 }
 
 .hero-primary-cta {
@@ -421,9 +468,9 @@
 
 .section-heading h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   display: inline-flex;
   align-items: center;
   gap: 8px;

@@ -890,8 +890,19 @@ export function HomePage({
                 </button>
 
                 <button
+                  type="button"
+                  className="btn hero-batch-cta"
+                  onClick={handleAddToBatch}
+                  disabled={!urlInput.trim()}
+                  title="Add URL(s) to the parallel batch queue below"
+                >
+                  <ListPlus size={16} />
+                  <span>Add to Batch</span>
+                </button>
+
+                <button
                   type="submit"
-                  className="btn hero-secondary-cta"
+                  className="btn hero-analyze-cta"
                   disabled={inspecting || quickDownloading || downloading || !urlInput.trim()}
                 >
                   {inspecting && !quickDownloading ? (
@@ -902,17 +913,6 @@ export function HomePage({
                   <span>
                     {inspecting && !quickDownloading ? "Analyzing..." : "Analyze"}
                   </span>
-                </button>
-
-                <button
-                  type="button"
-                  className="btn hero-secondary-cta"
-                  onClick={handleAddToBatch}
-                  disabled={!urlInput.trim()}
-                  title="Add URL(s) to the parallel batch queue below"
-                >
-                  <ListPlus size={16} />
-                  <span>Add to Batch</span>
                 </button>
               </div>
             </form>

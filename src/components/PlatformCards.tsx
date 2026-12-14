@@ -3,6 +3,16 @@ import youtube3d from "../assets/platforms/youtube-3d.png";
 import instagram3d from "../assets/platforms/instagram-3d.png";
 import x3d from "../assets/platforms/x-3d.png";
 import pinterest3d from "../assets/platforms/pinterest-3d.png";
+import ytFolderLight from "../assets/folders/youtube-light.png";
+import ytFolderDark from "../assets/folders/youtube-dark.png";
+import igFolderLight from "../assets/folders/instagram-light.png";
+import igFolderDark from "../assets/folders/instagram-dark.png";
+import xFolderLight from "../assets/folders/x-light.png";
+import xFolderDark from "../assets/folders/x-dark.png";
+import pinFolderLight from "../assets/folders/pinterest-light.png";
+import pinFolderDark from "../assets/folders/pinterest-dark.png";
+import moreFolderLight from "../assets/folders/more-light.png";
+import moreFolderDark from "../assets/folders/more-dark.png";
 import type { ExplorePlatformId } from "../types/mediaCore";
 import "../styles/controls.css";
 
@@ -66,64 +76,23 @@ export const PLATFORM_CARDS: PlatformCardConfig[] = [
   },
 ];
 
+const FOLDER_PNG_ASSETS: Partial<
+  Record<PlatformFolderVisualId, { light: string; dark: string }>
+> = {
+  youtube: { light: ytFolderLight, dark: ytFolderDark },
+  instagram: { light: igFolderLight, dark: igFolderDark },
+  x: { light: xFolderLight, dark: xFolderDark },
+  pinterest: { light: pinFolderLight, dark: pinFolderDark },
+  more: { light: moreFolderLight, dark: moreFolderDark },
+};
+
 function FolderEmbossedTexture({ id }: { id: PlatformFolderVisualId }) {
   switch (id) {
-    case "youtube":
-      return (
-        <g className="folder-emboss-art">
-          {/* Top-right subtle clapperboard outline */}
-          <rect x="168" y="34" width="32" height="24" rx="4" />
-          <path d="M168 42 H200 M174 34 L179 42 M186 34 L191 42 M181 47 L189 51 L181 55 Z" />
-          {/* Bottom-right corner embossed waves */}
-          <path d="M118 144 Q158 118 220 124" />
-          <path d="M142 144 Q176 126 220 132" />
-          <path d="M168 144 Q194 134 220 139" />
-        </g>
-      );
-    case "instagram":
-      return (
-        <g className="folder-emboss-art">
-          {/* Top-right subtle camera outline */}
-          <rect x="170" y="34" width="28" height="24" rx="6" />
-          <circle cx="184" cy="46" r="5.5" />
-          <circle cx="192.5" cy="39.5" r="1.4" />
-          {/* Bottom-right concentric soft ripples */}
-          <circle cx="198" cy="138" r="24" />
-          <circle cx="198" cy="138" r="40" />
-          <circle cx="198" cy="138" r="56" />
-        </g>
-      );
-    case "x":
-      return (
-        <g className="folder-emboss-art">
-          {/* Top-right subtle quill / feather outline */}
-          <path d="M196 32 C182 36 173 48 171 60 L167 64 M171 58 C184 56 194 46 196 32 Z M178 49 L188 41" />
-          {/* Bottom-right crisp hex honeycomb grid */}
-          <polygon points="154,116 164,110 174,116 174,128 164,134 154,128" />
-          <polygon points="174,116 184,110 194,116 194,128 184,134 174,128" />
-          <polygon points="194,116 204,110 214,116 214,128 204,134 194,128" />
-          <polygon points="164,134 174,128 184,134 184,146 174,152 164,146" />
-          <polygon points="184,134 194,128 204,134 204,146 194,152 184,146" />
-        </g>
-      );
-    case "pinterest":
-      return (
-        <g className="folder-emboss-art">
-          {/* Top-right subtle pushpin outline */}
-          <path d="M180 35 H194 L191 44 L196 49 H178 L183 44 Z M187 49 V60" />
-          {/* Bottom-right concentric arcs */}
-          <circle cx="204" cy="136" r="20" />
-          <circle cx="204" cy="136" r="35" />
-          <circle cx="204" cy="136" r="50" />
-        </g>
-      );
     case "tiktok":
       return (
         <g className="folder-emboss-art">
-          {/* Top-right subtle music note */}
           <path d="M183 56 V36 C187 40 192 42 197 42" />
           <circle cx="179" cy="56" r="4.5" />
-          {/* Bottom-right angled rhythm bars */}
           <line x1="158" y1="142" x2="178" y2="118" />
           <line x1="176" y1="142" x2="196" y2="118" />
           <line x1="194" y1="142" x2="214" y2="118" />
@@ -158,18 +127,8 @@ function FolderEmbossedTexture({ id }: { id: PlatformFolderVisualId }) {
           <circle cx="198" cy="138" r="44" />
         </g>
       );
-    case "more":
-      return (
-        <g className="folder-emboss-art">
-          {/* Top-right subtle stacked layers */}
-          <polygon points="184,33 199,40 184,47 169,40" />
-          <polyline points="169,46 184,53 199,46" />
-          <polyline points="169,52 184,59 199,52" />
-          {/* Bottom-right gentle layered arches */}
-          <path d="M126 144 Q174 114 220 124" />
-          <path d="M154 144 Q188 127 220 135" />
-        </g>
-      );
+    default:
+      return null;
   }
 }
 
@@ -180,6 +139,16 @@ export function FolderBackdropSvg({
   id: PlatformFolderVisualId;
   clipPrefix?: string;
 }) {
+  const pngPair = FOLDER_PNG_ASSETS[id];
+  if (pngPair) {
+    return (
+      <div className="folder-image-backdrop" aria-hidden="true">
+        <img src={pngPair.light} alt="" className="folder-img folder-img-light" />
+        <img src={pngPair.dark} alt="" className="folder-img folder-img-dark" />
+      </div>
+    );
+  }
+
   const clipId = `folder-clip-${clipPrefix}-${id}`;
   return (
     <svg
@@ -275,7 +244,7 @@ export function FolderPlatformCard({
             <img src={iconPngSrc} alt="" className="platform-folder-png" />
           ) : FallbackIcon ? (
             <div className="platform-solid-tile">
-              <FallbackIcon size={26} strokeWidth={2.2} />
+              <FallbackIcon size={28} strokeWidth={2.2} />
             </div>
           ) : (
             <MorePlatforms3dGlyph />
