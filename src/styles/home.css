@@ -54,6 +54,22 @@
   object-position: right center;
   display: block;
   pointer-events: none;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 66%,
+    rgba(0, 0, 0, 0.72) 82%,
+    rgba(0, 0, 0, 0.22) 93%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 66%,
+    rgba(0, 0, 0, 0.72) 82%,
+    rgba(0, 0, 0, 0.22) 93%,
+    rgba(0, 0, 0, 0) 100%
+  );
 }
 
 .home-hero-scrim {

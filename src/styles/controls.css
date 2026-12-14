@@ -246,177 +246,267 @@
 }
 
 /* ==========================================================================
-   Folder-Tab Platform Cards (Solid Muted Palettes + Embossed Textures)
+   Unified Frosted Glassmorphism Platform Folder Cards
    ========================================================================== */
 
 .platform-folder-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
-  padding-top: 22px;
+  padding-top: 24px;
 }
 
-.platform-folder-card {
+.glass-folder-card {
+  --gf-glow: rgba(37, 99, 235, 0.14);
+  --gf-back-top: rgba(37, 99, 235, 0.16);
+  --gf-back-bot: rgba(37, 99, 235, 0.05);
+  --gf-back-stroke: rgba(15, 23, 42, 0.06);
+  --gf-front-top: rgba(255, 255, 255, 0.82);
+  --gf-front-mid: rgba(241, 245, 249, 0.56);
+  --gf-front-base: rgba(232, 240, 252, 0.64);
+  --gf-edge-top: rgba(255, 255, 255, 0.82);
+  --gf-edge-mid: rgba(15, 23, 42, 0.06);
+  --gf-edge-bot: rgba(15, 23, 42, 0.02);
+
   position: relative;
+  isolation: isolate;
   min-width: 0;
-  min-height: 162px;
-  padding: 24px 16px 16px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  text-align: left;
+  min-height: 184px;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--app-text);
+  text-align: left;
   cursor: pointer;
   overflow: visible;
-  filter: drop-shadow(0 4px 10px rgba(15, 23, 42, 0.1));
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    filter 200ms var(--ease-standard);
+  filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.08));
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 240ms var(--ease-standard);
 }
 
-:root[data-resolved-theme="dark"] .platform-folder-card {
-  filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.42));
+:root[data-resolved-theme="dark"] .glass-folder-card {
+  --gf-glow: rgba(59, 130, 246, 0.22);
+  --gf-back-top: rgba(96, 165, 250, 0.13);
+  --gf-back-bot: rgba(30, 41, 59, 0.22);
+  --gf-back-stroke: rgba(255, 255, 255, 0.06);
+  --gf-front-top: rgba(255, 255, 255, 0.09);
+  --gf-front-mid: rgba(30, 41, 59, 0.38);
+  --gf-front-base: rgba(16, 22, 34, 0.72);
+  --gf-edge-top: rgba(255, 255, 255, 0.24);
+  --gf-edge-mid: rgba(255, 255, 255, 0.06);
+  --gf-edge-bot: rgba(255, 255, 255, 0.01);
+
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.44));
 }
 
-.platform-folder-card.is-selected {
+.glass-folder-card.is-selected {
   filter: drop-shadow(0 0 0 2px var(--accent-primary))
-    drop-shadow(0 6px 14px rgba(37, 99, 235, 0.28));
+    drop-shadow(0 8px 18px rgba(37, 99, 235, 0.28));
 }
 
-.folder-image-backdrop {
+/* Per-platform frosted glass tints (Light Mode) */
+:root[data-resolved-theme="light"] .glass-folder-card.platform-youtube {
+  --gf-glow: rgba(239, 68, 68, 0.14);
+  --gf-back-top: rgba(239, 68, 68, 0.16);
+  --gf-back-bot: rgba(239, 68, 68, 0.04);
+  --gf-front-top: rgba(255, 250, 250, 0.84);
+  --gf-front-mid: rgba(254, 226, 226, 0.56);
+  --gf-front-base: rgba(252, 232, 234, 0.62);
+}
+
+:root[data-resolved-theme="light"] .glass-folder-card.platform-instagram {
+  --gf-glow: rgba(192, 38, 211, 0.14);
+  --gf-back-top: rgba(192, 38, 211, 0.15);
+  --gf-back-bot: rgba(168, 85, 247, 0.04);
+  --gf-front-top: rgba(255, 250, 255, 0.84);
+  --gf-front-mid: rgba(243, 232, 255, 0.58);
+  --gf-front-base: rgba(245, 234, 252, 0.62);
+}
+
+:root[data-resolved-theme="light"] .glass-folder-card.platform-x {
+  --gf-glow: rgba(100, 116, 139, 0.15);
+  --gf-back-top: rgba(100, 116, 139, 0.16);
+  --gf-back-bot: rgba(100, 116, 139, 0.05);
+  --gf-front-top: rgba(255, 255, 255, 0.84);
+  --gf-front-mid: rgba(226, 232, 240, 0.56);
+  --gf-front-base: rgba(234, 239, 245, 0.64);
+}
+
+:root[data-resolved-theme="light"] .glass-folder-card.platform-pinterest {
+  --gf-glow: rgba(225, 29, 72, 0.14);
+  --gf-back-top: rgba(225, 29, 72, 0.15);
+  --gf-back-bot: rgba(225, 29, 72, 0.04);
+  --gf-front-top: rgba(255, 250, 251, 0.84);
+  --gf-front-mid: rgba(255, 228, 230, 0.56);
+  --gf-front-base: rgba(252, 233, 236, 0.62);
+}
+
+:root[data-resolved-theme="light"] .glass-folder-card.platform-tiktok {
+  --gf-glow: rgba(20, 184, 166, 0.14);
+  --gf-back-top: rgba(20, 184, 166, 0.15);
+  --gf-back-bot: rgba(20, 184, 166, 0.04);
+  --gf-front-top: rgba(248, 255, 253, 0.84);
+  --gf-front-mid: rgba(204, 251, 241, 0.52);
+  --gf-front-base: rgba(226, 248, 244, 0.62);
+}
+
+:root[data-resolved-theme="light"] .glass-folder-card.platform-reddit {
+  --gf-glow: rgba(234, 88, 12, 0.14);
+  --gf-back-top: rgba(234, 88, 12, 0.15);
+  --gf-back-bot: rgba(234, 88, 12, 0.04);
+  --gf-front-top: rgba(255, 251, 248, 0.84);
+  --gf-front-mid: rgba(255, 237, 213, 0.55);
+  --gf-front-base: rgba(253, 240, 228, 0.62);
+}
+
+:root[data-resolved-theme="light"] .glass-folder-card.platform-vimeo {
+  --gf-glow: rgba(2, 132, 199, 0.14);
+  --gf-back-top: rgba(2, 132, 199, 0.15);
+  --gf-back-bot: rgba(2, 132, 199, 0.04);
+  --gf-front-top: rgba(248, 253, 255, 0.84);
+  --gf-front-mid: rgba(224, 242, 254, 0.56);
+  --gf-front-base: rgba(232, 245, 253, 0.62);
+}
+
+:root[data-resolved-theme="light"] .glass-folder-card.platform-soundcloud {
+  --gf-glow: rgba(217, 119, 6, 0.14);
+  --gf-back-top: rgba(217, 119, 6, 0.15);
+  --gf-back-bot: rgba(217, 119, 6, 0.04);
+  --gf-front-top: rgba(255, 252, 247, 0.84);
+  --gf-front-mid: rgba(254, 243, 199, 0.52);
+  --gf-front-base: rgba(252, 242, 225, 0.62);
+}
+
+/* Per-platform frosted glass tints (Dark Mode) */
+:root[data-resolved-theme="dark"] .glass-folder-card.platform-youtube {
+  --gf-glow: rgba(239, 68, 68, 0.22);
+  --gf-back-top: rgba(239, 68, 68, 0.16);
+  --gf-back-bot: rgba(45, 20, 24, 0.26);
+  --gf-front-top: rgba(239, 68, 68, 0.14);
+  --gf-front-mid: rgba(45, 23, 27, 0.44);
+  --gf-front-base: rgba(28, 17, 20, 0.74);
+  --gf-edge-top: rgba(254, 202, 202, 0.26);
+}
+
+:root[data-resolved-theme="dark"] .glass-folder-card.platform-instagram {
+  --gf-glow: rgba(192, 38, 211, 0.22);
+  --gf-back-top: rgba(192, 38, 211, 0.16);
+  --gf-back-bot: rgba(40, 22, 52, 0.26);
+  --gf-front-top: rgba(192, 38, 211, 0.14);
+  --gf-front-mid: rgba(42, 24, 54, 0.44);
+  --gf-front-base: rgba(25, 17, 34, 0.74);
+  --gf-edge-top: rgba(245, 208, 254, 0.26);
+}
+
+:root[data-resolved-theme="dark"] .glass-folder-card.platform-x {
+  --gf-glow: rgba(148, 163, 184, 0.18);
+  --gf-back-top: rgba(148, 163, 184, 0.14);
+  --gf-back-bot: rgba(30, 41, 59, 0.26);
+  --gf-front-top: rgba(148, 163, 184, 0.12);
+  --gf-front-mid: rgba(32, 39, 50, 0.46);
+  --gf-front-base: rgba(20, 24, 32, 0.76);
+  --gf-edge-top: rgba(226, 232, 240, 0.24);
+}
+
+:root[data-resolved-theme="dark"] .glass-folder-card.platform-pinterest {
+  --gf-glow: rgba(225, 29, 72, 0.22);
+  --gf-back-top: rgba(225, 29, 72, 0.16);
+  --gf-back-bot: rgba(48, 20, 27, 0.26);
+  --gf-front-top: rgba(225, 29, 72, 0.14);
+  --gf-front-mid: rgba(48, 23, 30, 0.44);
+  --gf-front-base: rgba(29, 16, 21, 0.74);
+  --gf-edge-top: rgba(254, 205, 211, 0.26);
+}
+
+:root[data-resolved-theme="dark"] .glass-folder-card.platform-tiktok {
+  --gf-glow: rgba(20, 184, 166, 0.22);
+  --gf-back-top: rgba(20, 184, 166, 0.15);
+  --gf-back-bot: rgba(18, 40, 38, 0.26);
+  --gf-front-top: rgba(20, 184, 166, 0.13);
+  --gf-front-mid: rgba(20, 42, 40, 0.44);
+  --gf-front-base: rgba(14, 26, 26, 0.74);
+}
+
+:root[data-resolved-theme="dark"] .glass-folder-card.platform-reddit {
+  --gf-glow: rgba(234, 88, 12, 0.22);
+  --gf-back-top: rgba(234, 88, 12, 0.15);
+  --gf-back-bot: rgba(46, 27, 18, 0.26);
+  --gf-front-top: rgba(234, 88, 12, 0.13);
+  --gf-front-mid: rgba(48, 29, 20, 0.44);
+  --gf-front-base: rgba(28, 19, 14, 0.74);
+}
+
+:root[data-resolved-theme="dark"] .glass-folder-card.platform-vimeo {
+  --gf-glow: rgba(2, 132, 199, 0.22);
+  --gf-back-top: rgba(2, 132, 199, 0.15);
+  --gf-back-bot: rgba(18, 36, 52, 0.26);
+  --gf-front-top: rgba(2, 132, 199, 0.13);
+  --gf-front-mid: rgba(20, 38, 54, 0.44);
+  --gf-front-base: rgba(14, 24, 34, 0.74);
+}
+
+:root[data-resolved-theme="dark"] .glass-folder-card.platform-soundcloud {
+  --gf-glow: rgba(217, 119, 6, 0.22);
+  --gf-back-top: rgba(217, 119, 6, 0.15);
+  --gf-back-bot: rgba(46, 30, 16, 0.26);
+  --gf-front-top: rgba(217, 119, 6, 0.13);
+  --gf-front-mid: rgba(48, 32, 18, 0.44);
+  --gf-front-base: rgba(28, 20, 13, 0.74);
+}
+
+.glass-folder-card.is-open {
+  transform: translateY(-4px);
+}
+
+.glass-folder-glow {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  left: 10%;
+  right: 10%;
+  top: 24px;
+  bottom: 10px;
+  z-index: -1;
+  border-radius: 999px;
+  filter: blur(16px);
+  background: radial-gradient(closest-side, var(--gf-glow), transparent);
   pointer-events: none;
 }
 
-.folder-img {
+.glass-folder-back {
+  position: absolute;
+  inset: 8px 0 0 0;
+  background: linear-gradient(180deg, var(--gf-back-top), var(--gf-back-bot) 65%);
+  transition: background 240ms var(--ease-standard);
+}
+
+.glass-folder-stroke-svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: fill;
-  display: block;
-  transition: opacity 240ms var(--ease-standard);
-}
-
-.folder-img-light {
-  opacity: 1;
-}
-
-.folder-img-dark {
-  opacity: 0;
-}
-
-:root[data-resolved-theme="dark"] .folder-img-light {
-  opacity: 0;
-}
-
-:root[data-resolved-theme="dark"] .folder-img-dark {
-  opacity: 1;
-}
-
-.folder-shape-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  overflow: visible;
   pointer-events: none;
 }
 
-.folder-pocket-highlight {
-  stroke: rgba(255, 255, 255, 0.65);
+.glass-folder-back-stroke {
+  fill: none;
+  stroke: var(--gf-back-stroke);
   stroke-width: 1;
 }
 
-:root[data-resolved-theme="dark"] .folder-pocket-highlight {
-  stroke: rgba(255, 255, 255, 0.1);
-}
-
-.folder-emboss-art {
-  fill: none;
-  stroke: rgba(15, 23, 42, 0.13);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-:root[data-resolved-theme="dark"] .folder-emboss-art {
-  stroke: rgba(255, 255, 255, 0.09);
-}
-
-/* Light Mode: Solid Muted Pastel Surfaces + Crisp Dark Typography */
-:root[data-resolved-theme="light"] .platform-youtube .folder-back-tab { fill: #e9c5c9; }
-:root[data-resolved-theme="light"] .platform-youtube .folder-front-pocket { fill: #f7e9eb; stroke: #e0b4b9; stroke-width: 1; }
-
-:root[data-resolved-theme="light"] .platform-instagram .folder-back-tab { fill: #decbe9; }
-:root[data-resolved-theme="light"] .platform-instagram .folder-front-pocket { fill: #f2eaf8; stroke: #cfb6df; stroke-width: 1; }
-
-:root[data-resolved-theme="light"] .platform-x .folder-back-tab { fill: #cbd4e0; }
-:root[data-resolved-theme="light"] .platform-x .folder-front-pocket { fill: #eaedf2; stroke: #bcc7d6; stroke-width: 1; }
-
-:root[data-resolved-theme="light"] .platform-pinterest .folder-back-tab { fill: #eac8ce; }
-:root[data-resolved-theme="light"] .platform-pinterest .folder-front-pocket { fill: #f8ebed; stroke: #dfb5bc; stroke-width: 1; }
-
-:root[data-resolved-theme="light"] .platform-more .folder-back-tab { fill: #c6d7ee; }
-:root[data-resolved-theme="light"] .platform-more .folder-front-pocket { fill: #e8f0fa; stroke: #b4cae9; stroke-width: 1; }
-
-:root[data-resolved-theme="light"] .platform-tiktok .folder-back-tab { fill: #c4e2db; }
-:root[data-resolved-theme="light"] .platform-tiktok .folder-front-pocket { fill: #e8f5f2; stroke: #b1d7ce; stroke-width: 1; }
-
-:root[data-resolved-theme="light"] .platform-reddit .folder-back-tab { fill: #ecd0bf; }
-:root[data-resolved-theme="light"] .platform-reddit .folder-front-pocket { fill: #faeee7; stroke: #e2beaa; stroke-width: 1; }
-
-:root[data-resolved-theme="light"] .platform-vimeo .folder-back-tab { fill: #c4def0; }
-:root[data-resolved-theme="light"] .platform-vimeo .folder-front-pocket { fill: #e8f3fb; stroke: #afd0e8; stroke-width: 1; }
-
-:root[data-resolved-theme="light"] .platform-soundcloud .folder-back-tab { fill: #ecd2bc; }
-:root[data-resolved-theme="light"] .platform-soundcloud .folder-front-pocket { fill: #faf0e6; stroke: #e3c0a4; stroke-width: 1; }
-
-/* Dark Mode: Solid Desaturated Muted Slate Surfaces (Zero Neon Gradients) */
-:root[data-resolved-theme="dark"] .platform-youtube .folder-back-tab { fill: #372327; }
-:root[data-resolved-theme="dark"] .platform-youtube .folder-front-pocket { fill: #23191c; stroke: #472e34; stroke-width: 1; }
-
-:root[data-resolved-theme="dark"] .platform-instagram .folder-back-tab { fill: #32243d; }
-:root[data-resolved-theme="dark"] .platform-instagram .folder-front-pocket { fill: #211929; stroke: #423050; stroke-width: 1; }
-
-:root[data-resolved-theme="dark"] .platform-x .folder-back-tab { fill: #282f3b; }
-:root[data-resolved-theme="dark"] .platform-x .folder-front-pocket { fill: #191e26; stroke: #353f4f; stroke-width: 1; }
-
-:root[data-resolved-theme="dark"] .platform-pinterest .folder-back-tab { fill: #382228; }
-:root[data-resolved-theme="dark"] .platform-pinterest .folder-front-pocket { fill: #24181c; stroke: #492d35; stroke-width: 1; }
-
-:root[data-resolved-theme="dark"] .platform-more .folder-back-tab { fill: #223047; }
-:root[data-resolved-theme="dark"] .platform-more .folder-front-pocket { fill: #17202f; stroke: #2f4260; stroke-width: 1; }
-
-:root[data-resolved-theme="dark"] .platform-tiktok .folder-back-tab { fill: #1f3331; }
-:root[data-resolved-theme="dark"] .platform-tiktok .folder-front-pocket { fill: #152322; stroke: #2c4643; stroke-width: 1; }
-
-:root[data-resolved-theme="dark"] .platform-reddit .folder-back-tab { fill: #392820; }
-:root[data-resolved-theme="dark"] .platform-reddit .folder-front-pocket { fill: #251b17; stroke: #4b352b; stroke-width: 1; }
-
-:root[data-resolved-theme="dark"] .platform-vimeo .folder-back-tab { fill: #1f303e; }
-:root[data-resolved-theme="dark"] .platform-vimeo .folder-front-pocket { fill: #15212b; stroke: #2d4356; stroke-width: 1; }
-
-:root[data-resolved-theme="dark"] .platform-soundcloud .folder-back-tab { fill: #38271e; }
-:root[data-resolved-theme="dark"] .platform-soundcloud .folder-front-pocket { fill: #251b15; stroke: #4b3428; stroke-width: 1; }
-
 .platform-folder-pop-icon {
   position: absolute;
-  top: -22px;
-  right: 8px;
-  z-index: 2;
+  top: -18px;
+  right: 10px;
+  z-index: 3;
   width: 90px;
   height: 90px;
   display: grid;
   place-items: center;
   pointer-events: none;
   transform: rotate(4deg);
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    filter 220ms var(--ease-standard);
-  filter: drop-shadow(0 8px 14px rgba(15, 23, 42, 0.26));
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 240ms var(--ease-standard);
+  filter: drop-shadow(0 8px 14px rgba(15, 23, 42, 0.24));
 }
 
 :root[data-resolved-theme="dark"] .platform-folder-pop-icon {
@@ -431,169 +521,40 @@
 }
 
 .platform-solid-tile {
-  width: 68px;
-  height: 68px;
+  width: 66px;
+  height: 66px;
   border-radius: 18px;
   display: grid;
   place-items: center;
   color: #ffffff;
-  background: #334155;
-  box-shadow: 0 5px 0 rgba(15, 23, 42, 0.28);
+  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  box-shadow: 0 8px 18px rgba(37, 99, 235, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
-.platform-reddit .platform-solid-tile { background: #ea580c; box-shadow: 0 5px 0 #9a3412; }
-.platform-vimeo .platform-solid-tile { background: #0284c7; box-shadow: 0 5px 0 #075985; }
-.platform-soundcloud .platform-solid-tile { background: #d97706; box-shadow: 0 5px 0 #92400e; }
+.platform-reddit .platform-solid-tile {
+  background: linear-gradient(135deg, #fb923c, #ea580c);
+  box-shadow: 0 8px 18px rgba(234, 88, 12, 0.32);
+}
+
+.platform-vimeo .platform-solid-tile {
+  background: linear-gradient(135deg, #38bdf8, #0284c7);
+  box-shadow: 0 8px 18px rgba(2, 132, 199, 0.32);
+}
+
+.platform-soundcloud .platform-solid-tile {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  box-shadow: 0 8px 18px rgba(217, 119, 6, 0.32);
+}
 
 @media (prefers-reduced-motion: no-preference) {
-  .platform-folder-card:hover {
-    transform: translateY(-4px);
-    filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.13));
-  }
-
-  :root[data-resolved-theme="dark"] .platform-folder-card:hover {
-    filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.5));
-  }
-
-  .platform-folder-card:hover .platform-folder-pop-icon {
+  .glass-folder-card.is-open .platform-folder-pop-icon {
     transform: rotate(0deg) translateY(-5px) scale(1.06);
   }
 
-  .platform-folder-card:active {
+  .glass-folder-card:active {
     transform: translateY(-1px);
   }
-}
-
-.platform-folder-copy {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  gap: 3px;
-}
-
-.platform-folder-copy strong,
-.glass-folder-copy strong {
-  font-size: 14.5px;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  color: var(--app-text);
-}
-
-.platform-folder-copy small,
-.glass-folder-copy small {
-  font-size: 12px;
-  line-height: 1.35;
-  color: var(--app-text-secondary);
-}
-
-/* ==========================================================================
-   21st.dev-inspired Compact Glassmorphic Folder (More Platforms)
-   ========================================================================== */
-
-.glass-folder-card {
-  position: relative;
-  isolation: isolate;
-  min-width: 0;
-  min-height: 162px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--app-text);
-  text-align: left;
-  cursor: pointer;
-  overflow: visible;
-  transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.glass-folder-card.is-open {
-  transform: translateY(-4px);
-}
-
-.glass-folder-glow {
-  position: absolute;
-  left: 10%;
-  right: 10%;
-  top: 22px;
-  bottom: 10px;
-  z-index: -1;
-  border-radius: 999px;
-  filter: blur(14px);
-  background: radial-gradient(closest-side, rgba(37, 99, 235, 0.14), transparent);
-  pointer-events: none;
-}
-
-:root[data-resolved-theme="dark"] .glass-folder-glow {
-  background: radial-gradient(closest-side, rgba(59, 130, 246, 0.22), transparent);
-}
-
-.glass-folder-back {
-  position: absolute;
-  inset: 6px 0 0 0;
-  background: linear-gradient(
-    180deg,
-    rgba(37, 99, 235, 0.16),
-    rgba(37, 99, 235, 0.05) 65%
-  );
-  transition: background 240ms var(--ease-standard);
-}
-
-:root[data-resolved-theme="dark"] .glass-folder-back {
-  background: linear-gradient(
-    180deg,
-    rgba(96, 165, 250, 0.12),
-    rgba(30, 41, 59, 0.22) 65%
-  );
-}
-
-.glass-folder-stroke-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-}
-
-.glass-folder-back-stroke {
-  fill: none;
-  stroke: rgba(37, 99, 235, 0.22);
-  stroke-width: 1.5;
-}
-
-:root[data-resolved-theme="dark"] .glass-folder-back-stroke {
-  stroke: rgba(147, 197, 253, 0.18);
-}
-
-.glass-folder-fan {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.glass-fan-tile {
-  position: absolute;
-  left: 50%;
-  top: 20px;
-  width: 50px;
-  height: 50px;
-  margin-left: -25px;
-  border-radius: 13px;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(255, 255, 255, 0.3);
-  transition: transform 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-:root[data-resolved-theme="dark"] .glass-fan-tile {
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.16);
-}
-
-.glass-fan-tile img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  display: block;
 }
 
 .glass-folder-front {
@@ -601,30 +562,46 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: 112px;
-  padding: 36px 16px 16px;
+  height: 132px;
+  padding: 40px 16px 16px;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  backdrop-filter: blur(16px) saturate(150%);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  background: linear-gradient(
-      160deg,
-      rgba(255, 255, 255, 0.86),
-      rgba(239, 246, 255, 0.58) 58%
-    ),
-    rgba(226, 236, 250, 0.65);
-  transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1),
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  background: linear-gradient(160deg, var(--gf-front-top), var(--gf-front-mid) 58%),
+    var(--gf-front-base);
+  transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1),
     background 240ms var(--ease-standard);
 }
 
-:root[data-resolved-theme="dark"] .glass-folder-front {
-  background: linear-gradient(
-      160deg,
-      rgba(59, 130, 246, 0.16),
-      rgba(30, 41, 59, 0.42) 58%
+.glass-folder-frost-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+      120% 80% at 18% 0%,
+      rgba(255, 255, 255, 0.36) 0%,
+      rgba(255, 255, 255, 0) 60%
     ),
-    rgba(16, 22, 34, 0.78);
+    linear-gradient(
+      125deg,
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(255, 255, 255, 0) 45%
+    );
+}
+
+:root[data-resolved-theme="dark"] .glass-folder-frost-sheen {
+  background: radial-gradient(
+      120% 80% at 18% 0%,
+      rgba(255, 255, 255, 0.1) 0%,
+      rgba(255, 255, 255, 0) 60%
+    ),
+    linear-gradient(
+      125deg,
+      rgba(255, 255, 255, 0.05) 0%,
+      rgba(255, 255, 255, 0) 45%
+    );
 }
 
 .glass-folder-card.is-open .glass-folder-front {
@@ -632,23 +609,13 @@
 }
 
 .glass-edge-top {
-  stop-color: rgba(255, 255, 255, 0.95);
+  stop-color: var(--gf-edge-top);
 }
 .glass-edge-mid {
-  stop-color: rgba(37, 99, 235, 0.18);
+  stop-color: var(--gf-edge-mid);
 }
 .glass-edge-bot {
-  stop-color: rgba(37, 99, 235, 0.08);
-}
-
-:root[data-resolved-theme="dark"] .glass-edge-top {
-  stop-color: rgba(147, 197, 253, 0.42);
-}
-:root[data-resolved-theme="dark"] .glass-edge-mid {
-  stop-color: rgba(147, 197, 253, 0.14);
-}
-:root[data-resolved-theme="dark"] .glass-edge-bot {
-  stop-color: rgba(147, 197, 253, 0.02);
+  stop-color: var(--gf-edge-bot);
 }
 
 .glass-folder-copy {
@@ -656,6 +623,19 @@
   z-index: 2;
   display: grid;
   gap: 3px;
+}
+
+.glass-folder-copy strong {
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--app-text);
+}
+
+.glass-folder-copy small {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--app-text-secondary);
 }
 
 @media (max-width: 1040px) {
