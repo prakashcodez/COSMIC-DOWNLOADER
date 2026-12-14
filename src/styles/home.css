@@ -39,7 +39,7 @@
 .home-hero-seamless {
   position: relative;
   width: 100%;
-  min-height: 360px;
+  min-height: 416px;
   overflow: hidden;
   display: flex;
   align-items: flex-start;
@@ -51,7 +51,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: right top;
+  object-position: right center;
   display: block;
   pointer-events: none;
 }
@@ -62,30 +62,54 @@
   pointer-events: none;
 }
 
+.home-hero-organic-bottom {
+  position: absolute;
+  left: -4%;
+  right: -4%;
+  bottom: -18px;
+  width: 108%;
+  height: 74px;
+  fill: var(--app-bg);
+  filter: blur(15px);
+  pointer-events: none;
+}
+
 :root[data-resolved-theme="light"] .home-hero-scrim {
   background:
-    linear-gradient(
-      180deg,
-      rgba(245, 246, 248, 0) 84%,
-      rgba(245, 246, 248, 0.86) 96%,
-      #f5f6f8 100%
+    radial-gradient(
+      ellipse 78% 28% at 62% 102%,
+      #f5f7fa 0%,
+      rgba(245, 247, 250, 0.72) 48%,
+      rgba(245, 247, 250, 0) 84%
+    ),
+    radial-gradient(
+      ellipse 56% 24% at 22% 100%,
+      #f5f7fa 0%,
+      rgba(245, 247, 250, 0.8) 54%,
+      rgba(245, 247, 250, 0) 90%
     ),
     linear-gradient(
       90deg,
-      #f5f6f8 0%,
-      rgba(245, 246, 248, 0.88) 18%,
-      rgba(245, 246, 248, 0.22) 38%,
-      rgba(245, 246, 248, 0) 56%
+      #f5f7fa 0%,
+      rgba(245, 247, 250, 0.88) 18%,
+      rgba(245, 247, 250, 0.22) 38%,
+      rgba(245, 247, 250, 0) 56%
     );
 }
 
 :root[data-resolved-theme="dark"] .home-hero-scrim {
   background:
-    linear-gradient(
-      180deg,
-      rgba(15, 17, 21, 0) 84%,
-      rgba(15, 17, 21, 0.88) 96%,
-      #0f1115 100%
+    radial-gradient(
+      ellipse 78% 28% at 62% 102%,
+      #0f1115 0%,
+      rgba(15, 17, 21, 0.75) 48%,
+      rgba(15, 17, 21, 0) 84%
+    ),
+    radial-gradient(
+      ellipse 56% 24% at 22% 100%,
+      #0f1115 0%,
+      rgba(15, 17, 21, 0.82) 54%,
+      rgba(15, 17, 21, 0) 90%
     ),
     linear-gradient(
       90deg,
@@ -237,53 +261,47 @@
   gap: 10px;
 }
 
-.hero-batch-btn {
-  height: 46px;
+.hero-secondary-cta {
+  height: 44px;
   padding: 0 18px;
-  border-radius: 12px;
+  border-radius: 11px;
   font-size: 13.5px;
   font-weight: 600;
   box-shadow: var(--shadow-sm);
 }
 
-.hero-analyze-btn {
-  height: 46px;
-  padding: 0 24px;
-  border-radius: 12px;
+.hero-primary-cta {
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 11px;
   border: 1px solid #1d4ed8;
-  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 55%, #1d4ed8 100%);
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 58%, #1d4ed8 100%);
   color: #ffffff;
   font-size: 13.5px;
   font-weight: 600;
   box-shadow:
-    0 8px 20px rgba(37, 99, 235, 0.34),
-    0 2px 5px rgba(15, 23, 42, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.2);
+    0 5px 14px rgba(37, 99, 235, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
   transition: transform 140ms var(--ease-standard),
     box-shadow 140ms var(--ease-standard);
 }
 
-.hero-analyze-btn:hover:not(:disabled) {
-  background: linear-gradient(180deg, #60a5fa 0%, #3b82f6 55%, #2563eb 100%);
+.hero-primary-cta:hover:not(:disabled) {
+  background: linear-gradient(180deg, #60a5fa 0%, #3b82f6 58%, #2563eb 100%);
   border-color: #2563eb;
   transform: translateY(-1px);
   box-shadow:
-    0 10px 24px rgba(37, 99, 235, 0.42),
-    0 3px 6px rgba(15, 23, 42, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.2);
+    0 8px 18px rgba(37, 99, 235, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
 }
 
-.hero-analyze-btn:active:not(:disabled) {
+.hero-primary-cta:active:not(:disabled) {
   transform: translateY(1px);
 }
 
-.hero-analyze-btn:disabled {
+.hero-primary-cta:disabled {
   opacity: 0.65;
-  box-shadow:
-    0 4px 12px rgba(37, 99, 235, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.18);
 }
 
 /* Collection / Explore Handoff Callout */
@@ -1014,35 +1032,35 @@
 
   :root[data-resolved-theme="light"] .home-hero-scrim {
     background:
-      linear-gradient(
-        180deg,
-        rgba(245, 246, 248, 0) 80%,
-        rgba(245, 246, 248, 0.88) 95%,
-        #f5f6f8 100%
+      radial-gradient(
+        ellipse 82% 28% at 60% 102%,
+        #f5f7fa 0%,
+        rgba(245, 247, 250, 0.78) 48%,
+        rgba(245, 247, 250, 0) 86%
       ),
       linear-gradient(
         90deg,
-        #f5f6f8 0%,
-        rgba(245, 246, 248, 0.9) 26%,
-        rgba(245, 246, 248, 0.32) 48%,
-        rgba(245, 246, 248, 0) 64%
+        #f5f7fa 0%,
+        rgba(245, 247, 250, 0.9) 24%,
+        rgba(245, 247, 250, 0.28) 46%,
+        rgba(245, 247, 250, 0) 62%
       );
   }
 
   :root[data-resolved-theme="dark"] .home-hero-scrim {
     background:
-      linear-gradient(
-        180deg,
-        rgba(15, 17, 21, 0) 80%,
-        rgba(15, 17, 21, 0.88) 95%,
-        #0f1115 100%
+      radial-gradient(
+        ellipse 82% 28% at 60% 102%,
+        #0f1115 0%,
+        rgba(15, 17, 21, 0.8) 48%,
+        rgba(15, 17, 21, 0) 86%
       ),
       linear-gradient(
         90deg,
         #0f1115 0%,
-        rgba(15, 17, 21, 0.9) 26%,
-        rgba(15, 17, 21, 0.34) 48%,
-        rgba(15, 17, 21, 0) 64%
+        rgba(15, 17, 21, 0.9) 24%,
+        rgba(15, 17, 21, 0.3) 46%,
+        rgba(15, 17, 21, 0) 62%
       );
   }
 

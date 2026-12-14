@@ -32,8 +32,8 @@
 }
 
 .brand-mark {
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   flex: 0 0 auto;
   display: grid;
   place-items: center;
@@ -41,8 +41,8 @@
 
 .cosmic-comet-svg {
   display: block;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   filter: drop-shadow(0 2px 2px rgba(6, 24, 56, 0.34));
   transition: filter var(--duration-normal) var(--ease-standard),
     transform var(--duration-fast) var(--ease-standard);

@@ -29,7 +29,7 @@ export function TopBar({
     <header className="app-topbar" aria-label="Application Bar">
       <div className="topbar-brand">
         <div className="brand-mark" aria-hidden="true">
-          <CosmicCometLogo size={36} />
+          <CosmicCometLogo size={44} />
         </div>
         <div className="brand-text">
           <span className="brand-name">Cosmic Downloader</span>

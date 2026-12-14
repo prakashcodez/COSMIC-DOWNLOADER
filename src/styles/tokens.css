@@ -35,7 +35,7 @@
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
   /* Layout Dimensions */
-  --topbar-height: 52px;
+  --topbar-height: 58px;
   --sidebar-width: 216px;
 
   /* Safe Default Dark Fallbacks (prevents blank styles if theme attr is absent) */

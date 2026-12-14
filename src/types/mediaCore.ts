@@ -212,10 +212,18 @@ export type ExploreSourceKind =
   | "gallery"
   | "collection";
 
+export type ExploreChannelTab =
+  | "videos"
+  | "shorts"
+  | "streams"
+  | "playlists"
+  | "posts";
+
 export interface ExploreRequest {
   url: string;
   pageStart?: number;
   pageSize?: number;
+  channelTab?: ExploreChannelTab;
 }
 
 export interface ExploreItem {

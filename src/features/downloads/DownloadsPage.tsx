@@ -168,6 +168,8 @@ export function DownloadsPage() {
     tauriAvailable,
     downloadsDir,
     recentDownloads,
+    removeRecentByPath,
+    pruneDeletedRecentDownloads,
   } = useDownloadQueue();
 
   const [scanResult, setScanResult] = useState<DownloadsScanResult | null>(null);
@@ -507,6 +509,9 @@ export function DownloadsPage() {
           return next;
         });
 
+        removeRecentByPath(item.filePath);
+        void pruneDeletedRecentDownloads();
+
         setFeedback({
           tone: "ok",
           message: `Moved "${item.fileName}" to Recycle Bin.`,
@@ -545,6 +550,8 @@ export function DownloadsPage() {
     [
       deletingIds,
       filteredItems,
+      pruneDeletedRecentDownloads,
+      removeRecentByPath,
       scanResult?.items,
       selectedItem?.filePath,
       selectedItem?.id,

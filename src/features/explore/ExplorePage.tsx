@@ -38,6 +38,7 @@ import instagram3d from "../../assets/platforms/instagram-3d.png";
 import x3d from "../../assets/platforms/x-3d.png";
 import pinterest3d from "../../assets/platforms/pinterest-3d.png";
 import tiktok3d from "../../assets/platforms/tiktok-3d.png";
+import { FolderPlatformCard } from "../../components/PlatformCards";
 import type { AppRoute } from "../../components/layout/TopBar";
 import {
   ThemedSelect,
@@ -57,6 +58,7 @@ import {
 import "../../styles/explore.css";
 import type {
   EngineError,
+  ExploreChannelTab,
   ExploreItem,
   ExplorePlatformId,
   ExploreSourceKind,
@@ -65,6 +67,37 @@ import type {
 } from "../../types/mediaCore";
 
 const PAGE_SIZE = 24;
+
+const YOUTUBE_CHANNEL_TABS: Array<{ id: ExploreChannelTab; label: string }> = [
+  { id: "videos", label: "Videos" },
+  { id: "shorts", label: "Shorts" },
+  { id: "streams", label: "Streams" },
+  { id: "playlists", label: "Playlists" },
+  { id: "posts", label: "Posts" },
+];
+
+function inferYouTubeChannelTabFromUrl(url: string): ExploreChannelTab | null {
+  const clean = url.split("?")[0].trim().replace(/\/+$/, "").toLowerCase();
+  if (!clean.includes("youtube.com")) return null;
+  if (clean.endsWith("/shorts")) return "shorts";
+  if (clean.endsWith("/streams") || clean.endsWith("/live")) return "streams";
+  if (clean.endsWith("/playlists")) return "playlists";
+  if (clean.endsWith("/posts") || clean.endsWith("/community")) return "posts";
+  if (clean.endsWith("/videos")) return "videos";
+  return null;
+}
+
+function looksLikeYouTubeChannelOrTabUrl(url: string): boolean {
+  const lower = url.toLowerCase();
+  if (!lower.includes("youtube.com")) return false;
+  if (lower.includes("list=")) return false;
+  return (
+    lower.includes("/@") ||
+    lower.includes("/channel/") ||
+    lower.includes("/c/") ||
+    lower.includes("/user/")
+  );
+}
 
 interface ExplorePlatformMeta {
   id: Exclude<ExplorePlatformId, "all">;
@@ -325,6 +358,7 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
   const [urlInput, setUrlInput] = useState("");
   const [selectedPlatform, setSelectedPlatform] =
     useState<ExplorePlatformId>("all");
+  const [channelTab, setChannelTab] = useState<ExploreChannelTab>("videos");
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [handoffTitleHint, setHandoffTitleHint] = useState<string | null>(null);
@@ -383,7 +417,12 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
   );
 
   const runExploreSource = useCallback(
-    async (targetUrl: string, pageStart: number, append: boolean) => {
+    async (
+      targetUrl: string,
+      pageStart: number,
+      append: boolean,
+      tabOverride?: ExploreChannelTab
+    ) => {
       const trimmed = targetUrl.trim();
       if (!isValidHttpUrl(trimmed)) {
         setError({
@@ -419,12 +458,18 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
         setStatusMessage("");
       }
 
+      const explicitUrlTab = inferYouTubeChannelTabFromUrl(trimmed);
+      const effectiveTab = looksLikeYouTubeChannelOrTabUrl(trimmed)
+        ? tabOverride ?? explicitUrlTab ?? channelTab
+        : undefined;
+
       try {
         const res = await invoke<ExploreSourceResult>("explore_source", {
           request: {
             url: trimmed,
             pageStart,
             pageSize: PAGE_SIZE,
+            channelTab: effectiveTab ?? null,
           },
         });
 
@@ -477,7 +522,7 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
         }
       }
     },
-    [tauriAvailable]
+    [channelTab, tauriAvailable]
   );
 
   // Consume pendingExploreHandoff from Home immediately
@@ -486,6 +531,10 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
     const { url, titleHint, platformId, autoRun } = pendingExploreHandoff;
     const inferredPlatform =
       platformId ?? (url ? inferExplorePlatformFromUrl(url) : "all");
+    const inferredTab = url ? inferYouTubeChannelTabFromUrl(url) : null;
+    if (inferredTab) {
+      setChannelTab(inferredTab);
+    }
     setSelectedPlatform(inferredPlatform);
     setHandoffTitleHint(titleHint ?? null);
     setError(null);
@@ -493,7 +542,7 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
 
     if (url.trim() && autoRun !== false) {
       setUrlInput(url);
-      void runExploreSource(url, 1, false);
+      void runExploreSource(url, 1, false, inferredTab ?? undefined);
     } else {
       setUrlInput(url);
       setResult(null);
@@ -502,6 +551,14 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
       requestAnimationFrame(() => urlInputRef.current?.focus());
     }
   }, [clearExploreHandoff, pendingExploreHandoff, runExploreSource]);
+
+  function handleSelectYouTubeTab(nextTab: ExploreChannelTab) {
+    setChannelTab(nextTab);
+    const activeUrl = result?.sourceUrl || urlInput.trim();
+    if (activeUrl && isValidHttpUrl(activeUrl) && looksLikeYouTubeChannelOrTabUrl(activeUrl)) {
+      void runExploreSource(activeUrl, 1, false, nextTab);
+    }
+  }
 
   const activePlatformMeta = useMemo(
     () =>
@@ -534,7 +591,11 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
 
   function handleSubmitExplore(e: React.FormEvent) {
     e.preventDefault();
-    void runExploreSource(urlInput, 1, false);
+    const explicitTab = inferYouTubeChannelTabFromUrl(urlInput);
+    if (explicitTab) {
+      setChannelTab(explicitTab);
+    }
+    void runExploreSource(urlInput, 1, false, explicitTab ?? undefined);
   }
 
   function handleLoadMore() {
@@ -774,7 +835,7 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
 
             <button
               type="button"
-              className="explore-paste-btn"
+              className="paste-cta-btn"
               onClick={() => void handlePaste()}
               disabled={loading}
               aria-label="Paste URL from clipboard"
@@ -786,7 +847,7 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
 
           <button
             type="submit"
-            className="btn btn-primary explore-submit-btn"
+            className="btn btn-primary hero-primary-cta explore-submit-btn"
             disabled={loading || !urlInput.trim()}
           >
             {loading ? (
@@ -797,9 +858,43 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
             <span>{loading ? "Exploring..." : "Analyze"}</span>
           </button>
         </form>
+
+        {(selectedPlatform === "youtube" ||
+          looksLikeYouTubeChannelOrTabUrl(urlInput) ||
+          (result &&
+            result.platform.toLowerCase().includes("youtube") &&
+            result.sourceKind === "channel")) && (
+          <div className="explore-channel-tabs-row">
+            <span className="explore-channel-tabs-label">Channel Feed:</span>
+            <div
+              className="explore-channel-tabs"
+              role="group"
+              aria-label="YouTube channel section"
+            >
+              {YOUTUBE_CHANNEL_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`explore-channel-tab-btn ${
+                    channelTab === tab.id ? "is-active" : ""
+                  }`}
+                  onClick={() => handleSelectYouTubeTab(tab.id)}
+                  disabled={loading}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            {channelTab === "posts" && (
+              <span className="explore-channel-tabs-note">
+                Extracts video &amp; livestream posts via yt-dlp (text/image-only posts require a dedicated community scraper).
+              </span>
+            )}
+          </div>
+        )}
       </section>
 
-      {/* Platforms Directory (8 Supported Highlight Cards + Active Platform Section) */}
+      {/* Platforms Directory (Shared Muted Folder Cards) */}
       {!loading && !result && (
         <section className="explore-platforms-section" aria-label="Platforms">
           <div className="explore-platforms-head">
@@ -812,39 +907,23 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
           </div>
 
           <div className="explore-platforms-grid">
-            {EXPLORE_PLATFORMS.map((plat) => {
-              const isSelected = selectedPlatform === plat.id;
-              const FallbackIcon = plat.fallbackIcon;
-              return (
-                <button
-                  key={plat.id}
-                  type="button"
-                  className={`explore-platform-tile ${plat.cardClass} ${
-                    isSelected ? "is-selected" : ""
-                  }`}
-                  onClick={() => {
-                    setSelectedPlatform(plat.id);
-                    setError(null);
-                    urlInputRef.current?.focus();
-                  }}
-                >
-                  <div className="explore-platform-icon" aria-hidden="true">
-                    {plat.pngSrc ? (
-                      <img src={plat.pngSrc} alt="" />
-                    ) : FallbackIcon ? (
-                      <div
-                        className="explore-platform-fallback"
-                        style={{ background: plat.tileBg }}
-                      >
-                        <FallbackIcon size={24} strokeWidth={2.2} />
-                      </div>
-                    ) : null}
-                  </div>
-                  <strong>{plat.name}</strong>
-                  <small>{plat.subtitle}</small>
-                </button>
-              );
-            })}
+            {EXPLORE_PLATFORMS.map((plat) => (
+              <FolderPlatformCard
+                key={plat.id}
+                visualId={plat.id}
+                clipPrefix="explore"
+                name={plat.name}
+                subtitle={plat.subtitle}
+                iconPngSrc={plat.pngSrc}
+                fallbackIcon={plat.fallbackIcon}
+                selected={selectedPlatform === plat.id}
+                onClick={() => {
+                  setSelectedPlatform(plat.id);
+                  setError(null);
+                  urlInputRef.current?.focus();
+                }}
+              />
+            ))}
           </div>
         </section>
       )}

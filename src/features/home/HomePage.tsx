@@ -189,6 +189,8 @@ export function HomePage({
     items: batchItems,
     recentDownloads,
     recordCompletedFile,
+    pruneDeletedRecentDownloads,
+    quickSettings,
     handoffToExplore,
     addUrlsToBatch,
     analyzeItem,
@@ -216,6 +218,7 @@ export function HomePage({
 
   const [urlInput, setUrlInput] = useState("");
   const [inspecting, setInspecting] = useState(false);
+  const [quickDownloading, setQuickDownloading] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [mediaInfo, setMediaInfo] = useState<MediaInfo | null>(null);
@@ -231,6 +234,10 @@ export function HomePage({
   const [bulkQualityKey, setBulkQualityKey] = useState<string>("best");
 
   activeJobIdRef.current = activeJobId;
+
+  useEffect(() => {
+    void pruneDeletedRecentDownloads();
+  }, [pruneDeletedRecentDownloads]);
 
   // Listen to progress events strictly for the active single-item download
   useEffect(() => {
@@ -570,12 +577,16 @@ export function HomePage({
     }
   }
 
-  async function handleSingleDownload() {
-    if (!mediaInfo || !tauriAvailable) return;
+  async function runDownloadForMedia(
+    targetMedia: MediaInfo,
+    fmt: FormatChoice,
+    qKey: string
+  ) {
+    if (!tauriAvailable) return;
     if (!downloadsDir.trim()) {
       setError({
         category: "invalid_url",
-        engineId: mediaInfo.engineId,
+        engineId: targetMedia.engineId,
         exitCode: null,
         summary: "Select a destination folder before downloading.",
         rawDetail: "downloadsDir is empty.",
@@ -592,7 +603,7 @@ export function HomePage({
     setCompleted(null);
     setProgress({
       jobId,
-      engineId: mediaInfo.engineId,
+      engineId: targetMedia.engineId,
       stage: "queued",
       streamLabel: null,
       downloadedBytes: null,
@@ -603,16 +614,12 @@ export function HomePage({
       message: "Starting engine process...",
     });
 
-    const fields = buildDownloadRequestFields(
-      singleFormat,
-      singleQualityKey,
-      mediaInfo
-    );
+    const fields = buildDownloadRequestFields(fmt, qKey, targetMedia);
 
     const request: DownloadRequest = {
       jobId,
-      engineId: mediaInfo.engineId,
-      sourceUrl: mediaInfo.sourceUrl,
+      engineId: targetMedia.engineId,
+      sourceUrl: targetMedia.sourceUrl,
       outputDir: downloadsDir,
       formatId: fields.formatId,
       extractAudioOnly: fields.extractAudioOnly,
@@ -628,7 +635,7 @@ export function HomePage({
     try {
       const result = await invoke<CompletedFile>("start_download", { request });
       setCompleted(result);
-      recordCompletedFile(result, mediaInfo.thumbnailUrl, mediaInfo.sourceUrl);
+      recordCompletedFile(result, targetMedia.thumbnailUrl, targetMedia.sourceUrl);
       onRefreshDiscovery();
     } catch (err) {
       setError(parseInvokeError(err));
@@ -637,6 +644,106 @@ export function HomePage({
       activeJobIdRef.current = null;
       setActiveJobId(null);
     }
+  }
+
+  async function handleQuickDownload() {
+    setError(null);
+    setBatchFeedback(null);
+
+    if (extractedInputUrls.length > 1) {
+      const { addedCount, skippedDuplicates } = addUrlsToBatch(
+        extractedInputUrls,
+        { autoQueueDownload: true }
+      );
+      setUrlInput("");
+      setBatchFeedback(
+        addedCount > 0
+          ? `Quick Download started ${addedCount} batch item${addedCount === 1 ? "" : "s"}${
+              skippedDuplicates > 0 ? ` (${skippedDuplicates} duplicate skipped)` : ""
+            }.`
+          : `All ${skippedDuplicates} URLs are already queued.`
+      );
+      return;
+    }
+
+    const targetUrl = singleCandidateUrl;
+    if (!isValidHttpUrl(targetUrl)) {
+      setError({
+        category: "invalid_url",
+        engineId: null,
+        exitCode: null,
+        summary: "Enter a valid http:// or https:// media URL for Quick Download.",
+        rawDetail: targetUrl || "Empty URL input.",
+        recoverable: true,
+      });
+      urlInputRef.current?.focus();
+      return;
+    }
+
+    if (!tauriAvailable) {
+      setError({
+        category: "missing_dependency",
+        engineId: null,
+        exitCode: null,
+        summary:
+          "Browser preview cannot invoke local Rust engines. Launch the desktop app or START_DEV.bat to download.",
+        rawDetail: "window.__TAURI_INTERNALS__ is not present in browser preview.",
+        recoverable: true,
+      });
+      return;
+    }
+
+    setQuickDownloading(true);
+    setInspecting(true);
+    setCompleted(null);
+    setProgress(null);
+
+    try {
+      const info = await invoke<MediaInfo>("inspect_url", { url: targetUrl });
+      setMediaInfo(info);
+
+      if (
+        info.kind === "playlist" ||
+        info.kind === "gallery" ||
+        info.items.length > 1
+      ) {
+        setBatchFeedback(
+          "Collection detected — click Move to Explore to choose which items to download."
+        );
+        return;
+      }
+
+      const preferredFormat: FormatChoice =
+        info.engineId === "gallery-dl" ||
+        (info.kind === "image" && quickSettings.preferBestImageOriginal)
+          ? "original"
+          : info.kind === "audio"
+          ? "audio_only"
+          : quickSettings.videoContainer;
+
+      const resolvedFormat = coerceFormatForMedia(preferredFormat, info);
+      const resolvedQuality = coerceQualityKeyForFormat(
+        resolvedFormat,
+        resolvedFormat === "audio_only" ? "320k" : "best",
+        info
+      );
+
+      setSingleFormat(resolvedFormat);
+      setSingleQualityKey(resolvedQuality);
+      setInspecting(false);
+
+      await runDownloadForMedia(info, resolvedFormat, resolvedQuality);
+    } catch (err) {
+      setError(parseInvokeError(err));
+    } finally {
+      setInspecting(false);
+      setQuickDownloading(false);
+    }
+  }
+
+  async function handleSingleDownload() {
+    if (!mediaInfo || !tauriAvailable) return;
+    await runDownloadForMedia(mediaInfo, singleFormat, singleQualityKey);
   }
 
   async function handleCancelSingle() {
@@ -690,6 +797,14 @@ export function HomePage({
           aria-hidden="true"
         />
         <div className="home-hero-scrim" aria-hidden="true" />
+        <svg
+          className="home-hero-organic-bottom"
+          viewBox="0 0 1440 110"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path d="M0,48 C180,92 360,26 570,54 C760,80 940,34 1140,62 C1270,80 1365,44 1440,56 L1440,110 L0,110 Z" />
+        </svg>
 
         <div className="home-hero-inner-wrap">
           <div className="home-hero-inner">
@@ -759,26 +874,45 @@ export function HomePage({
               <div className="hero-url-actions">
                 <button
                   type="button"
-                  className="btn hero-batch-btn"
+                  className="btn btn-primary hero-primary-cta"
+                  onClick={handleQuickDownload}
+                  disabled={quickDownloading || inspecting || downloading || !urlInput.trim()}
+                  title="Download right away using your Quick Download best quality settings"
+                >
+                  {quickDownloading ? (
+                    <Loader2 size={16} className="spin-icon" aria-hidden="true" />
+                  ) : (
+                    <Download size={16} aria-hidden="true" />
+                  )}
+                  <span>
+                    {quickDownloading ? "Quick Downloading..." : "Quick Download"}
+                  </span>
+                </button>
+
+                <button
+                  type="submit"
+                  className="btn hero-secondary-cta"
+                  disabled={inspecting || quickDownloading || downloading || !urlInput.trim()}
+                >
+                  {inspecting && !quickDownloading ? (
+                    <Loader2 size={16} className="spin-icon" aria-hidden="true" />
+                  ) : (
+                    <Sparkles size={16} aria-hidden="true" />
+                  )}
+                  <span>
+                    {inspecting && !quickDownloading ? "Analyzing..." : "Analyze"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn hero-secondary-cta"
                   onClick={handleAddToBatch}
                   disabled={!urlInput.trim()}
                   title="Add URL(s) to the parallel batch queue below"
                 >
                   <ListPlus size={16} />
                   <span>Add to Batch</span>
-                </button>
-
-                <button
-                  type="submit"
-                  className="btn btn-primary hero-analyze-btn"
-                  disabled={inspecting || downloading || !urlInput.trim()}
-                >
-                  {inspecting ? (
-                    <Loader2 size={16} className="spin-icon" aria-hidden="true" />
-                  ) : (
-                    <Sparkles size={16} aria-hidden="true" />
-                  )}
-                  <span>{inspecting ? "Analyzing..." : "Analyze"}</span>
                 </button>
               </div>
             </form>

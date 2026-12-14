@@ -185,6 +185,11 @@ async fn move_to_recycle_bin(path: String) -> Result<(), EngineError> {
 }
 
 #[tauri::command]
+async fn filter_existing_files(paths: Vec<String>) -> Vec<String> {
+    cosmic_media_core::filter_existing_files(paths)
+}
+
+#[tauri::command]
 async fn read_clipboard_text() -> Result<String, EngineError> {
     #[cfg(windows)]
     {
@@ -263,7 +268,8 @@ pub fn run() {
             scan_downloads_folder,
             probe_media_details,
             open_with_default_app,
-            move_to_recycle_bin
+            move_to_recycle_bin,
+            filter_existing_files
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

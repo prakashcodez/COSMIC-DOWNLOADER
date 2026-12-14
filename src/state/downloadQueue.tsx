@@ -37,8 +37,23 @@ import type {
 
 const OUTPUT_DIR_STORAGE_KEY = "cosmic_downloader_output_dir";
 const RECENT_STORAGE_KEY = "cosmic_downloader_recent_files";
+const QUICK_SETTINGS_STORAGE_KEY = "cosmic_downloader_quick_settings";
 const MAX_CONCURRENT_ANALYSES = 2;
 const DEFAULT_MAX_CONCURRENT_DOWNLOADS = 2;
+
+export interface QuickDownloadSettings {
+  videoContainer: "mp4" | "webm";
+  preferBestQuality: boolean;
+  preferBestImageOriginal: boolean;
+  audioFormat: "mp3" | "m4a";
+}
+
+export const DEFAULT_QUICK_DOWNLOAD_SETTINGS: QuickDownloadSettings = {
+  videoContainer: "mp4",
+  preferBestQuality: true,
+  preferBestImageOriginal: true,
+  audioFormat: "mp3",
+};
 
 export type QueueAnalysisState = "pending" | "analyzing" | "ready" | "error";
 
@@ -108,6 +123,10 @@ interface DownloadQueueContextValue {
     thumbnailUrl?: string | null,
     sourceUrl?: string | null
   ) => void;
+  removeRecentByPath: (filePath: string) => void;
+  pruneDeletedRecentDownloads: () => Promise<void>;
+  quickSettings: QuickDownloadSettings;
+  updateQuickSettings: (next: Partial<QuickDownloadSettings>) => void;
   pendingExploreHandoff: ExploreHandoff | null;
   handoffToExplore: (
     handoff: ExploreHandoff,
@@ -215,6 +234,24 @@ function saveRecentFiles(items: RecentDownloadEntry[]): void {
   }
 }
 
+function loadQuickSettings(): QuickDownloadSettings {
+  try {
+    const raw = localStorage.getItem(QUICK_SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_QUICK_DOWNLOAD_SETTINGS;
+    return { ...DEFAULT_QUICK_DOWNLOAD_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_QUICK_DOWNLOAD_SETTINGS;
+  }
+}
+
+function saveQuickSettings(settings: QuickDownloadSettings): void {
+  try {
+    localStorage.setItem(QUICK_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 function makeQueueItemId(prefix = "q"): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -231,6 +268,8 @@ export function DownloadQueueProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<BatchQueueItem[]>([]);
   const [recentDownloads, setRecentDownloads] =
     useState<RecentDownloadEntry[]>(loadRecentFiles);
+  const [quickSettings, setQuickSettings] =
+    useState<QuickDownloadSettings>(loadQuickSettings);
   const [pendingExploreHandoff, setPendingExploreHandoff] =
     useState<ExploreHandoff | null>(null);
   const [engineDiscovery, setEngineDiscovery] =
@@ -284,6 +323,61 @@ export function DownloadQueueProvider({ children }: { children: ReactNode }) {
     },
     []
   );
+
+  const removeRecentByPath = useCallback((filePath: string) => {
+    const norm = filePath.trim().toLowerCase();
+    setRecentDownloads((prev) => {
+      const next = prev.filter((r) => r.filePath.trim().toLowerCase() !== norm);
+      if (next.length !== prev.length) {
+        saveRecentFiles(next);
+      }
+      return next;
+    });
+  }, []);
+
+  const pruneDeletedRecentDownloads = useCallback(async () => {
+    if (!tauriAvailable) return;
+    setRecentDownloads((curr) => {
+      if (curr.length === 0) return curr;
+      const paths = curr.map((r) => r.filePath);
+      invoke<string[]>("filter_existing_files", { paths })
+        .then((existing) => {
+          const validSet = new Set(existing.map((p) => p.toLowerCase()));
+          setRecentDownloads((latest) => {
+            const next = latest.filter((r) =>
+              validSet.has(r.filePath.toLowerCase())
+            );
+            if (next.length !== latest.length) {
+              saveRecentFiles(next);
+            }
+            return next;
+          });
+        })
+        .catch(() => {});
+      return curr;
+    });
+  }, [tauriAvailable]);
+
+  const updateQuickSettings = useCallback(
+    (patch: Partial<QuickDownloadSettings>) => {
+      setQuickSettings((prev) => {
+        const next = { ...prev, ...patch };
+        saveQuickSettings(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!tauriAvailable) return;
+    void pruneDeletedRecentDownloads();
+    const onFocus = () => {
+      void pruneDeletedRecentDownloads();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [pruneDeletedRecentDownloads, tauriAvailable]);
 
   // Initialize default downloads dir from Rust StorageReport if not persisted yet
   useEffect(() => {
@@ -1119,6 +1213,10 @@ export function DownloadQueueProvider({ children }: { children: ReactNode }) {
       items,
       recentDownloads,
       recordCompletedFile,
+      removeRecentByPath,
+      pruneDeletedRecentDownloads,
+      quickSettings,
+      updateQuickSettings,
       pendingExploreHandoff,
       handoffToExplore,
       clearExploreHandoff,
@@ -1154,6 +1252,10 @@ export function DownloadQueueProvider({ children }: { children: ReactNode }) {
       items,
       recentDownloads,
       recordCompletedFile,
+      removeRecentByPath,
+      pruneDeletedRecentDownloads,
+      quickSettings,
+      updateQuickSettings,
       pendingExploreHandoff,
       handoffToExplore,
       clearExploreHandoff,

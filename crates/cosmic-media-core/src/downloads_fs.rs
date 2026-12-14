@@ -537,6 +537,16 @@ pub async fn move_to_recycle_bin(path_str: String) -> Result<(), EngineError> {
     Ok(())
 }
 
+pub fn filter_existing_files(paths: Vec<String>) -> Vec<String> {
+    paths
+        .into_iter()
+        .filter(|p| {
+            let trimmed = p.trim();
+            !trimmed.is_empty() && Path::new(trimmed).is_file()
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -338,6 +338,8 @@ pub struct ExploreRequest {
     pub page_start: Option<u32>,
     #[serde(default)]
     pub page_size: Option<u32>,
+    #[serde(default)]
+    pub channel_tab: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

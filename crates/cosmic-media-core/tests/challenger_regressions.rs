@@ -137,6 +137,7 @@ async fn wikimedia_category_explore_preserves_pagination_and_category_title() {
         url: "https://commons.wikimedia.org/wiki/Category:Cats".to_string(),
         page_start: Some(1),
         page_size: Some(3),
+        channel_tab: None,
     })
     .await
     .expect("explore_source should succeed for Category:Cats");

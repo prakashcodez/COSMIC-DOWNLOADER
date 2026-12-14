@@ -150,6 +150,10 @@ pub async fn move_to_recycle_bin(path: String) -> Result<(), EngineError> {
     downloads_fs::move_to_recycle_bin(path).await
 }
 
+pub fn filter_existing_files(paths: Vec<String>) -> Vec<String> {
+    downloads_fs::filter_existing_files(paths)
+}
+
 #[cfg(test)]
 mod tests {
     use super::process::{classify_stderr_error, validate_http_url};

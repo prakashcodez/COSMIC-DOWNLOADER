@@ -154,6 +154,7 @@ pub(crate) fn is_potential_youtube_channel_root(url: &Url) -> bool {
         "/shorts",
         "/streams",
         "/playlists",
+        "/posts",
         "/live",
         "/releases",
         "/podcasts",
@@ -171,6 +172,60 @@ pub(crate) fn is_potential_youtube_channel_root(url: &Url) -> bool {
         || path.starts_with("/channel/")
         || path.starts_with("/c/")
         || path.starts_with("/user/")
+}
+
+pub(crate) fn resolve_youtube_channel_tab_url(url: &Url, channel_tab: Option<&str>) -> Option<String> {
+    let tab = channel_tab?.trim().to_lowercase();
+    if !matches!(tab.as_str(), "videos" | "shorts" | "streams" | "playlists" | "posts") {
+        return None;
+    }
+    let host = url.host_str().unwrap_or("").to_lowercase();
+    if !host.contains("youtube.com") {
+        return None;
+    }
+    if url.query().unwrap_or("").to_lowercase().contains("list=") {
+        return None;
+    }
+    let raw_path = url.path().trim_end_matches('/');
+    let lower_path = raw_path.to_lowercase();
+    let is_channel_path = lower_path.starts_with("/@")
+        || lower_path.starts_with("/channel/")
+        || lower_path.starts_with("/c/")
+        || lower_path.starts_with("/user/");
+    if !is_channel_path {
+        return None;
+    }
+
+    let tab_suffixes = [
+        "/videos",
+        "/shorts",
+        "/streams",
+        "/playlists",
+        "/posts",
+        "/live",
+        "/releases",
+        "/podcasts",
+        "/featured",
+        "/community",
+        "/about",
+    ];
+
+    let mut base_path = raw_path.to_string();
+    for suffix in tab_suffixes {
+        if base_path.to_lowercase().ends_with(suffix) {
+            let cut_len = base_path.len().saturating_sub(suffix.len());
+            base_path.truncate(cut_len);
+            break;
+        }
+    }
+    if base_path.is_empty() || base_path == "/" {
+        return None;
+    }
+
+    let mut next_url = url.clone();
+    next_url.set_path(&format!("{base_path}/{tab}"));
+    next_url.set_query(None);
+    Some(next_url.into())
 }
 
 pub(crate) fn select_channel_videos_tab_url(parsed: &YtDlpExploreJson) -> Option<String> {
@@ -421,14 +476,25 @@ impl YtDlpExploreAdapter {
         parsed_url: &Url,
         page_start: u32,
         page_size: u32,
+        channel_tab: Option<&str>,
     ) -> Result<ExploreSourceResult, EngineError> {
         let source_url = parsed_url.as_str();
         let page_end = page_start.saturating_add(page_size).saturating_sub(1);
 
-        let mut resolved_source_url = source_url.to_string();
-        let (parsed_json, warnings) = if page_start == 1
-            && is_potential_youtube_channel_root(parsed_url)
-        {
+        let mut resolved_source_url = resolve_youtube_channel_tab_url(parsed_url, channel_tab)
+            .unwrap_or_else(|| source_url.to_string());
+        let using_explicit_tab = resolved_source_url != source_url;
+
+        let (parsed_json, warnings) = if using_explicit_tab {
+            run_yt_dlp_flat_playlist(
+                yt_dlp_exe,
+                node_exe,
+                &resolved_source_url,
+                page_start,
+                page_end,
+            )
+            .await?
+        } else if page_start == 1 && is_potential_youtube_channel_root(parsed_url) {
             let (probe_json, probe_warnings) =
                 run_yt_dlp_flat_playlist(yt_dlp_exe, node_exe, source_url, 1, 5).await?;
             if let Some(tab_url) = select_channel_videos_tab_url(&probe_json) {
@@ -571,6 +637,7 @@ pub async fn explore_source(request: ExploreRequest) -> Result<ExploreSourceResu
     let parsed_url = validate_http_url(&request.url)?;
     let page_start = request.page_start.unwrap_or(1).max(1);
     let page_size = request.page_size.unwrap_or(24).clamp(1, 60);
+    let channel_tab = request.channel_tab.as_deref();
 
     let discovery = discover_all_engines().await;
     let node_exe = require_ready_engine_path(&discovery, EngineId::Node).ok();
@@ -592,6 +659,7 @@ pub async fn explore_source(request: ExploreRequest) -> Result<ExploreSourceResu
             &parsed_url,
             page_start,
             page_size,
+            channel_tab,
         )
         .await
         {
@@ -738,5 +806,27 @@ mod tests {
             ),
             ExploreSourceKind::Gallery
         );
+    }
+
+    #[test]
+    fn resolves_explicit_youtube_channel_tab_urls() {
+        let root = Url::parse("https://www.youtube.com/@NASA").unwrap();
+        assert_eq!(
+            resolve_youtube_channel_tab_url(&root, Some("shorts")).as_deref(),
+            Some("https://www.youtube.com/@NASA/shorts")
+        );
+        assert_eq!(
+            resolve_youtube_channel_tab_url(&root, Some("posts")).as_deref(),
+            Some("https://www.youtube.com/@NASA/posts")
+        );
+
+        let existing_tab = Url::parse("https://www.youtube.com/@NASA/videos").unwrap();
+        assert_eq!(
+            resolve_youtube_channel_tab_url(&existing_tab, Some("streams")).as_deref(),
+            Some("https://www.youtube.com/@NASA/streams")
+        );
+
+        let playlist = Url::parse("https://www.youtube.com/playlist?list=PL123").unwrap();
+        assert!(resolve_youtube_channel_tab_url(&playlist, Some("shorts")).is_none());
     }
 }
