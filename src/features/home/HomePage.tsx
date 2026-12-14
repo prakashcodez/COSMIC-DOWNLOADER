@@ -4,7 +4,6 @@ import { listen } from "@tauri-apps/api/event";
 import {
   AlertTriangle,
   ArrowRight,
-  BarChart3,
   CheckCircle2,
   Clipboard,
   Clock,
@@ -1339,20 +1338,6 @@ export function HomePage({
                 {batchStats.active > 0 ? ` (${batchStats.active} active)` : ""}
               </strong>
               <span>Batch Queue</span>
-            </div>
-          </div>
-
-          <div className="home-stat-card">
-            <div className="home-stat-icon stat-green" aria-hidden="true">
-              <BarChart3 size={16} />
-            </div>
-            <div className="home-stat-copy">
-              <strong>
-                {recentDownloads.filter((d) => d.mediaKind === "video").length}V ·{" "}
-                {recentDownloads.filter((d) => d.mediaKind === "image").length}I ·{" "}
-                {recentDownloads.filter((d) => d.mediaKind === "audio").length}A
-              </strong>
-              <span>Media Breakdown</span>
             </div>
           </div>
         </section>

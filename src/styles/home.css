@@ -55,7 +55,6 @@
   display: block;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 420ms var(--ease-standard);
   -webkit-mask-image: linear-gradient(
     to bottom,
     #000 0%,
@@ -1221,37 +1220,22 @@
 
 .home-stats-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
 .home-stat-card {
-  position: relative;
-  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 13px 15px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--app-border);
-  background-color: var(--app-surface);
-  background-image: radial-gradient(
-    rgba(15, 23, 42, 0.055) 1px,
-    transparent 1px
-  );
-  background-size: 11px 11px;
-  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  background: var(--app-surface);
+  box-shadow: var(--shadow-sm);
   min-width: 0;
   transition: border-color var(--duration-fast) var(--ease-standard),
     transform var(--duration-fast) var(--ease-standard);
-}
-
-:root[data-resolved-theme="dark"] .home-stat-card {
-  background-image: radial-gradient(
-    rgba(255, 255, 255, 0.045) 1px,
-    transparent 1px
-  );
-  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .home-stat-card:hover {

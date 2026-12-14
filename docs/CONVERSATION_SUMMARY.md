@@ -1,72 +1,86 @@
-# Cosmic Downloader — Conversation & Engineering Handoff Summary
+# Cosmic Downloader — Complete Engineering & Conversation Handoff
 
-Use this document as a complete, accurate engineering reference for continuing **Cosmic Downloader** (for example when handing off context to another assistant or collaborator). Every fact below matches actual repository state and verified outputs.
+Use this document as a complete, factual reference for continuing **Cosmic Downloader** (for example when updating ChatGPT or onboarding a collaborator). All details below reflect the actual repository state, implemented modules, visual design decisions, and verified checks.
 
 ---
 
 ## 1. Product Vision & Identity
-- **Application Name:** Cosmic Downloader (`com.cosmic.downloader.app`)
-- **Ecosystem Relationship:** Sister Windows desktop application to **Cosmic Cutz** (`prakashcodez/COSMIC-CUTZ`), kept visually aligned (neutral light/dark surfaces, rounded tactile hierarchy, Cosmic Blue primary accent, astronaut identity) while remaining strictly isolated from the Cosmic Cutz codebase.
-- **Distribution & Execution Model:** Local-first, account-free, open-source Windows desktop app built with **Tauri v2**, **Rust**, **React 19**, **TypeScript**, and **Vite 8**, distributed via GitHub Releases (no cloud server/scraper backend).
-- **Storage & Engine Isolation Rules:**
-  - External engines (`yt-dlp`, `gallery-dl`, `ffmpeg`, `ffprobe`, `node` on system `PATH` / `WinGet` / `Python312`) are detected read-only and never modified/deleted.
-  - Application-owned directories (managed engines, manifests, licenses, temp, cache, thumbnails, logs, settings/SQLite) stay cleanly isolated in Windows AppData per `docs/STORAGE_ARCHITECTURE.md`, separate from user downloaded media.
-  - No global installs, no telemetry, no DRM/private-content bypasses.
+- **Application Name:** Cosmic Downloader (`com.cosmic.downloader`)
+- **Ecosystem Relationship:** Standalone open-source Windows desktop companion to **Cosmic Cutz** (`prakashcodez/COSMIC-CUTZ`), kept visually aligned (Light/Dark neutral surfaces, rounded tactile hierarchy, Cosmic Blue `#2563EB` primary accent, astronaut-in-mountains visual identity) while remaining strictly isolated from Cosmic Cutz source files and directories.
+- **Tech Stack:** Tauri v2, Rust (`crates/cosmic-media-core`), React 19, TypeScript, Vite 8, Lucide React (`lucide-react`), NSIS Windows target (planned/configured in `src-tauri/tauri.conf.json`).
+- **Distribution & Isolation Policy:**
+  - Local-first, account-free Windows desktop app distributed via GitHub Releases (`https://github.com/prakashcodez/COSMIC-DOWNLOADER`, branch `master`).
+  - No public server or cloud scraper.
+  - External engines (`yt-dlp`, `gallery-dl`, `ffmpeg`, `ffprobe`, `node` on system `PATH` / `WinGet` / `Python312`) are detected read-only via `discover_engines` and are never modified or deleted.
+  - Application-owned directories (managed engines, manifests, licenses, temp, cache, thumbnails, logs, SQLite/settings) are isolated from user media (`docs/STORAGE_ARCHITECTURE.md`).
+  - No DRM circumvention or private-content bypasses.
 
 ---
 
-## 2. Chronological Engineering Progress (Phases 0 → Current)
+## 2. Chronological Development Summary
 
-### Phase 0 — Research & Architecture (`d3474e1`)
-- Analyzed Cosmic Cutz UI language (`docs/cosmic-cutz-design-product-guide.md`) and documented tokens/layout (`docs/DESIGN_SYSTEM.md`).
-- Audited reference repos (`yt-dlp`, `gallery-dl`, `FFmpeg-Builds`, `yt-dlp/ejs`, `media-downloader`, `youtube-dl-gui`) and license obligations (`THIRD_PARTY_NOTICES.md`).
-- Live-tested `yt-dlp` (format JSON, `mhtml`/`storyboard` filtering, `--js-runtimes node` requirement, separate `stderr` vs `stdout`), `gallery-dl`, `ffmpeg`, and `ffprobe` (`docs/ENGINE_CAPABILITIES.md`).
-- Defined the standardized **`Cosmic Media Core`** architecture and TypeScript/Rust data contracts (`docs/ARCHITECTURE.md`).
+### Phase 0 — Research & Technical Foundation (`d3474e1`)
+- Audited Cosmic Cutz UI patterns (`docs/cosmic-cutz-design-product-guide.md`) and established Cosmic Downloader tokens (`docs/DESIGN_SYSTEM.md`).
+- Evaluated `yt-dlp`, `gallery-dl`, `ffmpeg`, `ffprobe`, `yt-dlp/ejs`, `media-downloader`, and `youtube-dl-gui`, recording verified capabilities (`docs/ENGINE_CAPABILITIES.md`) and binary license obligations (`THIRD_PARTY_NOTICES.md`).
+- Designed **Cosmic Media Core** and TypeScript/Rust data contracts (`docs/ARCHITECTURE.md`).
 
 ### Phase 1A — Tauri v2 & Rust Core Foundation (`d1291b5`)
-- Installed minimal Rust (`1.100.1` MSVC stable), MSVC Build Tools (`17.14.46`), and Windows SDK (`10.0.26100.0`).
-- Implemented `crates/cosmic-media-core` with safe explicit argument-array process execution (`CREATE_NO_WINDOW`), separated `stdout`/`stderr`, engine ownership model (Managed vs External vs Missing), storage report, URL validation, `inspect_url`, `start_download`, `cancel_download`, and `ffprobe` verification.
-- Built diagnostic verification UI (`#diagnostics` / `Ctrl+Shift+D`) and verified end-to-end real download + FFprobe inspection.
+- Installed minimal Rust stable MSVC toolchain (`1.100.1`), MSVC Build Tools (`17.14.46`), and Windows SDK (`10.0.26100.0`).
+- Built `crates/cosmic-media-core` with safe explicit argument-array execution (`CREATE_NO_WINDOW`), separated `stdout`/`stderr` handling (critical because `yt-dlp` emits non-fatal `WARNING:` notices like `yt-dlp-ejs` on `stderr`), `EngineOwnership` (`Managed` / `External` / `Missing`), storage path layout, URL scheme validation, `inspect_url`, `start_download`, `cancel_download`, and `ffprobe` verification.
+- Built diagnostic verification UI (`#diagnostics` / `Ctrl+Shift+D`) and verified real video download + FFprobe verification.
 
-### Phase 1B — Application Shell & Design System
-- Implemented Light & Dark themes (`src/styles/tokens.css`, `src/lib/theme.ts`), smooth animated Light/Dark pill toggle (`src/components/layout/TopBar.tsx`), and single-level navigation (`Home`, `Explore`, `Downloads`, `Gallery`, plus bottom-left `Settings` in `src/components/layout/Sidebar.tsx`).
-- Saved original 9 UI design concept boards inside `design-references/`.
+### Phase 1B → Current UI & Full Workflow Evolution (`e2b8dae`, `4aaeee6`, `c932389`, `82ac31c`, `bd615e8`, and current changes)
+- **App Shell & Navigation (`src/App.tsx`, `src/components/layout/TopBar.tsx`, `src/components/layout/Sidebar.tsx`, `src/styles/shell.css`, `src/styles/base.css`):**
+  - Top bar features the larger `54px` theme-adaptive **Cosmic Comet Logo** (`CosmicCometLogo` in `src/components/icons/AppIcons.tsx`) and a Light/Dark switch pill (`theme-toggle-pill`).
+  - **Embedded Windows App Icon (`src-tauri/icons/icon.png`, `icon.ico`):** Generated multi-resolution `.ico` (`16`–`256px`) and `512×512` `.png` from the Cosmic Comet SVG so Windows titlebar, taskbar, and `.exe` startup use the real Cosmic Downloader logo.
+  - **Radial View-Transition Theme Toggle:** Switching Light ↔ Dark uses the View Transitions API (`document.startViewTransition` + `clipPath` circle reveal) spreading outward smoothly from the toggle switch coordinates `(x, y)`.
+  - **Collapsible Sidebar → Floating Glassmorphism Icon Dock:** Clicking **Minimize** in the sidebar collapses the left rail for full-width browsing (persisted in `localStorage` under `cosmic_sidebar_collapsed`) and reveals a floating bottom-center frosted glassmorphism icon dock (`.floating-glass-dock`) with icon buttons (`Home`, `Explore`, `Downloads`, `Gallery`, `Settings`, `Expand`), tooltips, and active highlight.
+  - Four primary routes (`Home`, `Explore`, `Downloads`, `Gallery`) plus bottom `Settings` (and dev/shortcut `Diagnostics`).
 
-### Phase 2 + Multi-Screen Feature Implementation (Home Batch, Explore, Downloads, Visual Polish)
-- **Brand & Icons:** Added `lucide-react` (`^1.91.0`), theme-adaptive **Cosmic Comet SVG logo** (`CosmicCometLogo` in `src/components/icons/AppIcons.tsx`, `44px`) with tight darker drop shadow, and 5 optimized `256×256` RGBA 3D platform PNGs (`src/assets/platforms/{youtube,instagram,x,pinterest,tiktok}-3d.png`).
-- **Home (`src/features/home/HomePage.tsx`, `src/components/PlatformCards.tsx`):**
-  - Seamless lossless astronaut hero scenes (`hero-astronaut-light.png` / `hero-astronaut-dark.png`) keeping full astronaut boots & rocks visible with an irregular organic blurred fade (`home-hero-organic-bottom` + layered elliptical radial scrim).
-  - Universal URL bar with Win32 native clipboard Paste (`read_clipboard_text`), three cohesive buttons directly below the URL bar (**Quick Download** using extensible `QuickDownloadSettings`, **Analyze**, and **Add to Batch**), automatic platform/collection detection, linked custom `<ThemedSelect>` menus, `Move to Explore` handoff, bounded Batch Queue, and `Recently Downloaded` automatically pruned via `filter_existing_files` so deleted files never reappear.
-  - 5 shared muted solid SVG Folder-Tab Platform Cards (`FolderPlatformCard`) with subtle embossed platform textures and vibrant protruding 3D PNG logos; clicking a card opens Explore's matching platform section.
-- **Explore (`src/features/explore/ExplorePage.tsx`, `crates/cosmic-media-core/src/explore.rs`):**
-  - Clean heading (`Explore Channels, Playlists & Galleries`) matching Home's Paste/Analyze button styling, shared 8 muted Folder-Tab Platform Cards (`YouTube`, `Instagram`, `X (Twitter)`, `Pinterest`, `TikTok`, `Reddit`, `Vimeo`, `SoundCloud`), and segmented YouTube **Channel Feed** toggles (`Videos`, `Shorts`, `Streams`, `Playlists`, `Posts`) backed by `yt-dlp` (`ExploreRequest.channelTab`).
-- **Downloads (`src/features/downloads/DownloadsPage.tsx`, `crates/cosmic-media-core/src/downloads_fs.rs`):**
-  - Clean header (`Downloads`, summary count/size badge, `Refresh`) with top folder picker removed (reserved for Settings).
-  - Live Downloads folder scan (`scan_downloads_folder`), search, sort `<ThemedSelect>`, Grid/List toggle, category tabs (`All`, `Videos`, `Images`, `Audio`, `Archives`), inline preview & FFprobe inspection panel, in-app viewer modal (`Open` -> `MediaViewerModal` for supported video/audio/image, falling back to OS default app via `open_with_default_app`), Explorer reveal (`Show in Folder`), and Win32 Recycle Bin deletion (`move_to_recycle_bin`) with zero three-dots menus.
-- **Theme Contrast Fix:** Upgraded dark-mode secondary (`#cbd5e1`) and muted (`#a1b0c4`) text tokens and light-mode crisp gray/slate tokens (`#334155` / `#475569`) in `src/styles/tokens.css`.
+- **Home Workspace (`src/features/home/HomePage.tsx`, `src/styles/home.css`):**
+  - **Astronaut Hero Banner:** Uses matched wide daytime (`src/assets/4a10f2c0-1d83-4457-a2e4-de8f366558b8.png`) and nighttime (`src/assets/0880bd3a-e6bb-41d6-a9df-63804cd6e280.png`) artwork with identical framing (`object-position: right 20%`, full astronaut helmet and Cosmic logo laptop visible) and seamless vertical `mask-image` + elliptical scrim fade into the page background.
+  - **Centered Action Area:** Heading `"What do you want to download?"`, frosted translucent URL intake bar (`.url-input-shell`) with Win32 native clipboard Paste (`read_clipboard_text`) and clear button, and three aligned buttons: **Quick Download** (Cosmic Blue primary), **Add to Batch** (Indigo), and **Analyze** (Slate with Lucide `ScanSearch` icon, no green/star icon), plus live platform/codec/safety status pills.
+  - **Explore Platforms Removed from Home:** Platform directory cards were moved exclusively to Explore; replaced on Home by a clean 3-card real-time **Statistics Strip** (`Saved Downloads`, `Total Saved Size`, `Batch Queue`) computed directly from app state (`recentDownloads`, `batchItems`, `batchStats`).
+  - **Batch Queue & Recently Downloaded:** Shared `DownloadQueueProvider` (`src/state/downloadQueue.tsx`) supporting multi-URL paste (including 20+ URLs), custom `<ThemedSelect>` container/quality selectors, H.264/WebM FFmpeg fallback, parallel queue controls (`Start Selected`, `Start All`, `Pause All`, `Cancel Active`, `Clear Completed`), `Move to Explore` collection handoff, and auto-pruned `Recently Downloaded` (`filter_existing_files`).
 
----
+- **Explore Workspace (`src/features/explore/ExplorePage.tsx`, `src/components/PlatformCards.tsx`, `src/styles/explore.css`, `src/styles/controls.css`):**
+  - **Frosted Glassmorphism Folder Cards:** Replaced generated Nano Banana folder PNGs on platform cards with unified frosted glassmorphic `ResizeObserver` + SVG `clipPath` folders (`backdrop-filter: blur(22px) saturate(165%)`, subtle `1px` specular border, frost sheen, Light/Dark platform tints) and `3D` glossy popping icons (`youtube-3d.png`, `instagram-3d.png`, `x-3d.png`, `pinterest-3d.png`, `tiktok-3d.png`, and newly generated `reddit-3d.png`).
+  - **Horizontally Squeezed Explore Folders:** Removed SoundCloud and Vimeo; Explore displays 6 active platforms (`YouTube`, `Instagram`, `X (Twitter)`, `Pinterest`, `TikTok`, `Reddit`) plus `More Coming Soon` (`Compass` icon), sized as compact portrait-proportioned folders (`150–166px` wide × `152px` tall) so the directory never wastes horizontal or vertical space.
+  - **Clipboard & Collection Features:**
+    - Uniform `<Clipboard size={14} />` Paste button using native Win32 `read_clipboard_text` (with browser fallback, auto-platform detection, and empty-clipboard status feedback).
+    - **YouTube Channel Feed Tabs** (`Videos`, `Shorts`, `Streams`, `Playlists`, `Posts`) passed via `ExploreRequest.channelTab`.
+    - **Persistent Recent Collections History** (`cosmic_explore_recent_v1` in `localStorage`) with 1-click Re-open, delete, and Clear History.
+    - **Loaded Collection Controls:** Keyword search filter, media-type filter chips (`All`, `Videos`, `Images`, `Audio`), sort `<ThemedSelect>` (`Original Order`, `Title A–Z`, `Longest First`, `Shortest First`, `Most Viewed`), quick-selection helpers (`Select All/Filtered`, `First 10`, `Invert`, `Clear`), `Grid`/`List` view toggle, custom `<ThemedSelect>` format/quality controls, **Single-Click `+ Add to Queue`** per card, and `Load More` pagination.
 
-## 3. Repository Structure (Clean & Organized)
-- Root config & launchers: `package.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `README.md`, `AGENTS.md`, `THIRD_PARTY_NOTICES.md`, `START_DEV.bat`, `PREVIEW_UI.bat`
-- Rust engine core: `crates/cosmic-media-core/`
-- Tauri v2 desktop host: `src-tauri/`
-- Frontend app & assets: `src/` (`assets/platforms/`, `components/ui/`, `features/{home,explore,downloads,diagnostics}/`, `state/`, `styles/`, `lib/__tests__/`)
-- Documentation: `docs/`
-- Reference assets: `design-references/` (plus `design-references/style-assets/`)
-
----
-
-## 4. Technical Guardrails & Known Constraints (`AGENTS.md`)
-1. **Never merge `stderr` into `stdout`** when calling `yt-dlp` or `gallery-dl` JSON commands (`WARNING:` notices break JSON parsing).
-2. **`yt-dlp` JS runtime:** `--js-runtimes node` unlocks high-resolution formats (`2160p`–`360p`), though `yt-dlp-ejs 0.8.0` emits a non-fatal warning on stderr; global engines must remain untouched.
-3. **Always use explicit argument arrays + `CREATE_NO_WINDOW`** in Rust; never shell-interpolate user input.
-4. **Windows DPI scaling & CSS:** Never set hard CSS `min-width` on `html`/`body`/`#root`; hero text column stays bounded (`max-width: min(580px, 56%)`).
-5. **Windows release rebuilds:** Terminate running `cosmic-downloader.exe` before `npm run tauri build -- --no-bundle` (`os error 5`).
+- **Downloads Workspace (`src/features/downloads/DownloadsPage.tsx`, `crates/cosmic-media-core/src/downloads_fs.rs`):**
+  - Live downloads directory scanning (`scan_downloads_folder`), search, sort `<ThemedSelect>`, `Grid`/`List` view, category tabs (`All`, `Videos`, `Images`, `Audio`, `Archives`), FFprobe metadata inspection (`probe_media_details`), in-app media preview modal (`Open` / `open_with_default_app`), Explorer reveal (`Show in Folder`), and Win32 Recycle Bin deletion (`move_to_recycle_bin`).
 
 ---
 
-## 5. Pending Next Steps for Future Sessions
-1. **Settings Page (Phase 7):** Destination folder picker (moved out of Downloads header), concurrent download cap, Engine Manager UI (managed install/update/verify/remove, disk breakdown, cache controls).
-2. **Gallery Page (Phase 6):** Dedicated curated media gallery experience.
-3. **Packaging & Licensing Audit (Phase 8):** SQLite persistent queue/history, Lite NSIS installer (`5–15 MB`), and full third-party corresponding-source review before any bundled Full Installer.
+## 3. Repository Map
+- **Root:** `package.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `README.md`, `AGENTS.md`, `THIRD_PARTY_NOTICES.md`, `START_DEV.bat`, `PREVIEW_UI.bat`
+- **Rust Core:** `crates/cosmic-media-core/` (`src/lib.rs`, `src/explore.rs`, `src/downloads_fs.rs`, `src/engines/{yt_dlp,gallery_dl,ffmpeg}.rs`, `tests/challenger_regressions.rs`)
+- **Tauri Host:** `src-tauri/` (`src/lib.rs`, `tauri.conf.json`, `build.rs`, `icons/{icon.ico,icon.png}`)
+- **Frontend (`src/`):**
+  - `App.tsx`, `components/{PlatformCards.tsx,PlaceholderPage.tsx}`, `components/icons/AppIcons.tsx`, `components/layout/{TopBar,Sidebar}.tsx`, `components/ui/ThemedSelect.tsx`
+  - `features/{home,explore,downloads,diagnostics}/`
+  - `lib/{formatOptions,urlUtils,theme}.ts` + `lib/__tests__/*.test.ts`
+  - `state/downloadQueue.tsx`, `types/mediaCore.ts`, `styles/{tokens,base,shell,controls,home,explore,downloads}.css`
+- **Docs & References:** `docs/`, `design-references/`
+
+---
+
+## 4. Technical Guardrails (`AGENTS.md`)
+1. **Separate `stderr` from `stdout`** on `yt-dlp`/`gallery-dl` JSON commands.
+2. **Explicit argument arrays + `CREATE_NO_WINDOW`** for all external binary invocations.
+3. **Filter `ext == "mhtml"` & `storyboard` formats** before UI presentation; never hardcode video resolutions.
+4. **Windows DPI scaling:** Never apply hard CSS `min-width` on `html`/`body`/`#root`.
+5. **Release builds:** Terminate running `cosmic-downloader.exe` before `npm run tauri build -- --no-bundle`.
+6. **Visual verification:** Verify both Light and Dark themes via live Windows `PrintWindow` PNG captures.
+
+---
+
+## 5. Remaining Roadmap (Not Yet Implemented)
+1. **Gallery Page (Phase 6):** Dedicated local media browsing, filters, and viewer experience (`Gallery` currently uses `PlaceholderPage`).
+2. **Settings & Engine Manager Page (Phase 7):** Destination folder picker, default Quick Download quality/format preferences, Engine Manager UI (managed install/update/verify/remove, disk breakdown, cache/temp cleanup), and optional user-supplied textures/themes (`Settings` currently uses `PlaceholderPage`).
+3. **Packaging, Persistence & Licensing Audit (Phase 8):** SQLite database persistence for download history/queue, Lite NSIS Windows installer (`~5–15 MB`), and complete third-party corresponding-source audit before any bundled Full Installer.

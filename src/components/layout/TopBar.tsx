@@ -14,7 +14,7 @@ interface TopBarProps {
   activeRoute: AppRoute;
   onNavigate: (route: AppRoute) => void;
   theme: ResolvedTheme;
-  onToggleTheme: () => void;
+  onToggleTheme: (event: React.MouseEvent<HTMLButtonElement>) => void;
   showDiagnosticsButton: boolean;
 }
 
@@ -63,7 +63,7 @@ export function TopBar({
           className={`theme-toggle-pill ${
             theme === "dark" ? "is-dark" : "is-light"
           }`}
-          onClick={onToggleTheme}
+          onClick={(e) => onToggleTheme(e)}
         >
           <span className="theme-toggle-thumb" aria-hidden="true" />
           <span className="theme-toggle-slot slot-sun" aria-hidden="true">

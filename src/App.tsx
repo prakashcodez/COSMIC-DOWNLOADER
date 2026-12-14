@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { Images, Settings } from "lucide-react";
 import { Sidebar } from "./components/layout/Sidebar";
@@ -34,6 +35,25 @@ export default function App() {
   const [diagEnabled, setDiagEnabled] = useState<boolean>(
     import.meta.env.DEV || window.location.hash === "#diagnostics"
   );
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("cosmic_sidebar_collapsed") === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  function handleToggleSidebar() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("cosmic_sidebar_collapsed", String(next));
+      } catch {
+        // Ignore storage access errors
+      }
+      return next;
+    });
+  }
 
   const refreshDiscovery = useCallback(() => {
     invoke<EngineDiscoveryReport>("discover_engines")
@@ -65,13 +85,55 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [refreshDiscovery]);
 
-  function handleToggleTheme() {
-    setTheme((prev) => {
-      const next: ResolvedTheme = prev === "dark" ? "light" : "dark";
+  function handleToggleTheme(event?: React.MouseEvent<HTMLButtonElement>) {
+    const next: ResolvedTheme = theme === "dark" ? "light" : "dark";
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    if (!doc.startViewTransition || reducedMotion || !event) {
       saveThemePreference(next);
       applyThemeToDocument(next);
-      return next;
+      setTheme(next);
+      return;
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+
+    const transition = doc.startViewTransition(() => {
+      flushSync(() => {
+        saveThemePreference(next);
+        applyThemeToDocument(next);
+        setTheme(next);
+      });
     });
+
+    transition.ready
+      .then(() => {
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${endRadius}px at ${x}px ${y}px)`,
+            ],
+          },
+          {
+            duration: 520,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            pseudoElement: "::view-transition-new(root)",
+          }
+        );
+      })
+      .catch(() => {});
   }
 
   function renderMainContent() {
@@ -127,8 +189,13 @@ export default function App() {
         onToggleTheme={handleToggleTheme}
         showDiagnosticsButton={diagEnabled}
       />
-      <div className="app-body">
-        <Sidebar activeRoute={activeRoute} onNavigate={setActiveRoute} />
+      <div className={`app-body ${sidebarCollapsed ? "is-sidebar-collapsed" : ""}`}>
+        <Sidebar
+          activeRoute={activeRoute}
+          onNavigate={setActiveRoute}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={handleToggleSidebar}
+        />
         <main className="app-workspace" aria-label="Workspace">
           {renderMainContent()}
         </main>

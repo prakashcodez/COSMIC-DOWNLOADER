@@ -13,21 +13,25 @@ import {
   ArrowRight,
   Calendar,
   CheckCircle2,
-  ClipboardPaste,
+  Clipboard,
+  Clock,
   Compass,
   Download,
   Eye,
   Film,
   FolderOpen,
+  History,
   Image as ImageIcon,
   LayoutGrid,
   Link2,
   List,
   Loader2,
+  Plus,
   RefreshCw,
   RotateCcw,
   ScanSearch,
   Search,
+  Trash2,
   User,
   X,
   type LucideIcon,
@@ -336,6 +340,39 @@ function getQueueBadgeClass(q: BatchQueueItem): string {
   }
 }
 
+const EXPLORE_RECENT_KEY = "cosmic_explore_recent_v1";
+
+interface RecentExploreEntry {
+  sourceUrl: string;
+  title: string;
+  platform: string;
+  sourceKind: string;
+  itemCount: number;
+  engineId: string;
+  analyzedAtIso: string;
+}
+
+function loadRecentExploreEntries(): RecentExploreEntry[] {
+  try {
+    const raw = localStorage.getItem(EXPLORE_RECENT_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(0, 6) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentExploreEntries(entries: RecentExploreEntry[]): void {
+  try {
+    localStorage.setItem(EXPLORE_RECENT_KEY, JSON.stringify(entries.slice(0, 6)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+type ExploreSortMode = "default" | "title" | "duration_desc" | "duration_asc" | "views_desc";
+
 export function ExplorePage({ onNavigate }: ExplorePageProps) {
   const {
     tauriAvailable,
@@ -368,6 +405,10 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [filterQuery, setFilterQuery] = useState("");
   const [mediaFilter, setMediaFilter] = useState<"all" | "video" | "image" | "audio">("all");
+  const [sortMode, setSortMode] = useState<ExploreSortMode>("default");
+  const [recentAnalyses, setRecentAnalyses] = useState<RecentExploreEntry[]>(
+    loadRecentExploreEntries
+  );
   const [brokenThumbKeys, setBrokenThumbKeys] = useState<Set<string>>(
     new Set()
   );
@@ -493,6 +534,28 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
           setSelectedKeys(new Set());
           setBrokenThumbKeys(new Set());
           setHandoffTitleHint(null);
+          setFilterQuery("");
+          setMediaFilter("all");
+          setSortMode("default");
+
+          // Persist to Recent Collections History
+          setRecentAnalyses((prev) => {
+            const entry: RecentExploreEntry = {
+              sourceUrl: res.sourceUrl,
+              title: res.title || res.sourceUrl,
+              platform: res.platform,
+              sourceKind: res.sourceKind,
+              itemCount: res.items.length,
+              engineId: res.engineId,
+              analyzedAtIso: new Date().toISOString(),
+            };
+            const next = [
+              entry,
+              ...prev.filter((item) => item.sourceUrl !== entry.sourceUrl),
+            ].slice(0, 6);
+            saveRecentExploreEntries(next);
+            return next;
+          });
 
           // Align format/quality with source engine
           if (res.engineId === "gallery-dl") {
@@ -572,18 +635,33 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
     try {
       let raw = "";
       if (tauriAvailable) {
-        raw = await invoke<string>("read_clipboard_text");
+        try {
+          raw = await invoke<string>("read_clipboard_text");
+        } catch {
+          raw = "";
+        }
       }
       if (!raw.trim() && navigator.clipboard?.readText) {
-        raw = await navigator.clipboard.readText();
+        try {
+          raw = await navigator.clipboard.readText();
+        } catch {
+          raw = "";
+        }
       }
       const normalized = normalizePastedUrlText(raw);
       if (normalized) {
         setUrlInput(normalized);
         setError(null);
+        const detected = inferExplorePlatformFromUrl(normalized);
+        if (detected !== "all") {
+          setSelectedPlatform(detected);
+        }
+        setStatusMessage("Pasted URL from clipboard.");
+      } else {
+        setStatusMessage("Clipboard is empty or has no text.");
       }
     } catch {
-      // Ignore clipboard failure and focus input
+      setStatusMessage("Could not read clipboard text.");
     } finally {
       urlInputRef.current?.focus();
     }
@@ -627,7 +705,7 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
 
   const filteredItems = useMemo(() => {
     const q = filterQuery.trim().toLowerCase();
-    return loadedItems.filter((item) => {
+    const list = loadedItems.filter((item) => {
       if (mediaFilter !== "all" && item.mediaKind !== mediaFilter) {
         return false;
       }
@@ -637,7 +715,29 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
       }
       return true;
     });
-  }, [filterQuery, loadedItems, mediaFilter]);
+
+    if (sortMode === "default") return list;
+    const copy = [...list];
+    switch (sortMode) {
+      case "title":
+        copy.sort((a, b) => a.title.localeCompare(b.title));
+        break;
+      case "duration_desc":
+        copy.sort((a, b) => (b.durationSeconds ?? -1) - (a.durationSeconds ?? -1));
+        break;
+      case "duration_asc":
+        copy.sort(
+          (a, b) =>
+            (a.durationSeconds ?? Number.MAX_SAFE_INTEGER) -
+            (b.durationSeconds ?? Number.MAX_SAFE_INTEGER)
+        );
+        break;
+      case "views_desc":
+        copy.sort((a, b) => (b.viewCount ?? -1) - (a.viewCount ?? -1));
+        break;
+    }
+    return copy;
+  }, [filterQuery, loadedItems, mediaFilter, sortMode]);
 
   function handleSelectAll() {
     setSelectedKeys((prev) => {
@@ -649,8 +749,47 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
     });
   }
 
+  function handleSelectFirstN(count: number) {
+    setSelectedKeys(new Set(filteredItems.slice(0, count).map(getItemKey)));
+  }
+
+  function handleInvertSelection() {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      for (const item of filteredItems) {
+        const key = getItemKey(item);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+      }
+      return next;
+    });
+  }
+
   function handleClearSelection() {
     setSelectedKeys(new Set());
+  }
+
+  async function handleQueueSingleItem(item: ExploreItem) {
+    if (!result) return;
+    let targetDir = downloadsDir;
+    if (!targetDir.trim() && tauriAvailable) {
+      const picked = await browseDownloadsDir();
+      if (!picked) return;
+      targetDir = picked;
+    }
+    const added = enqueueExploreItems({
+      sourceUrl: result.sourceUrl,
+      platform: result.platform,
+      items: [item],
+      formatChoice,
+      qualityKey,
+      outputDir: targetDir || undefined,
+    });
+    setStatusMessage(
+      added > 0
+        ? `Queued "${item.title}" for download.`
+        : `"${item.title}" is already queued.`
+    );
   }
 
   const selectedItems = useMemo(
@@ -860,7 +999,7 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
               disabled={loading}
               aria-label="Paste URL from clipboard"
             >
-              <ClipboardPaste size={14} aria-hidden="true" />
+              <Clipboard size={14} aria-hidden="true" />
               <span>Paste</span>
             </button>
           </div>
@@ -943,6 +1082,74 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
                   urlInputRef.current?.focus();
                 }}
               />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Persistent Recent Collections History */}
+      {!loading && !result && recentAnalyses.length > 0 && (
+        <section className="panel explore-recent-panel" aria-label="Recent Collections">
+          <div className="explore-platforms-head">
+            <h2>
+              <History size={16} aria-hidden="true" />
+              <span>Recent Collections</span>
+            </h2>
+            <button
+              type="button"
+              className="btn explore-mini-btn"
+              onClick={() => {
+                setRecentAnalyses([]);
+                saveRecentExploreEntries([]);
+              }}
+            >
+              <Trash2 size={13} aria-hidden="true" />
+              <span>Clear History</span>
+            </button>
+          </div>
+
+          <div className="explore-recent-list">
+            {recentAnalyses.map((entry) => (
+              <div key={entry.sourceUrl} className="explore-recent-row">
+                <div className="explore-recent-copy">
+                  <strong title={entry.title}>{entry.title}</strong>
+                  <div className="explore-recent-meta">
+                    <span className="badge badge-kind">{entry.platform}</span>
+                    <span>{entry.itemCount} items</span>
+                    <span className="explore-recent-time">
+                      <Clock size={11} aria-hidden="true" />
+                      {new Date(entry.analyzedAtIso).toLocaleDateString()}
+                    </span>
+                  </div>
+                </div>
+                <div className="explore-recent-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary explore-mini-btn"
+                    onClick={() => {
+                      setUrlInput(entry.sourceUrl);
+                      void runExploreSource(entry.sourceUrl, 1, false);
+                    }}
+                  >
+                    <span>Open</span>
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="explore-icon-clear-btn"
+                    aria-label={`Remove ${entry.title} from history`}
+                    onClick={() => {
+                      setRecentAnalyses((prev) => {
+                        const next = prev.filter((r) => r.sourceUrl !== entry.sourceUrl);
+                        saveRecentExploreEntries(next);
+                        return next;
+                      });
+                    }}
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
             ))}
           </div>
         </section>
@@ -1035,6 +1242,74 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
         </section>
       )}
 
+      {/* Persistent Recent Collections History */}
+      {!loading && !result && recentAnalyses.length > 0 && (
+        <section className="panel explore-recent-panel" aria-label="Recent Collections">
+          <div className="explore-platforms-head">
+            <h2>
+              <History size={16} aria-hidden="true" />
+              <span>Recent Collections</span>
+            </h2>
+            <button
+              type="button"
+              className="btn explore-mini-btn"
+              onClick={() => {
+                setRecentAnalyses([]);
+                saveRecentExploreEntries([]);
+              }}
+            >
+              <Trash2 size={13} aria-hidden="true" />
+              <span>Clear History</span>
+            </button>
+          </div>
+
+          <div className="explore-recent-list">
+            {recentAnalyses.map((entry) => (
+              <div key={entry.sourceUrl} className="explore-recent-row">
+                <div className="explore-recent-copy">
+                  <strong title={entry.title}>{entry.title}</strong>
+                  <div className="explore-recent-meta">
+                    <span className="badge badge-kind">{entry.platform}</span>
+                    <span>{entry.itemCount} items</span>
+                    <span className="explore-recent-time">
+                      <Clock size={11} aria-hidden="true" />
+                      {new Date(entry.analyzedAtIso).toLocaleDateString()}
+                    </span>
+                  </div>
+                </div>
+                <div className="explore-recent-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary explore-mini-btn"
+                    onClick={() => {
+                      setUrlInput(entry.sourceUrl);
+                      void runExploreSource(entry.sourceUrl, 1, false);
+                    }}
+                  >
+                    <span>Open</span>
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="explore-icon-clear-btn"
+                    aria-label={`Remove ${entry.title} from history`}
+                    onClick={() => {
+                      setRecentAnalyses((prev) => {
+                        const next = prev.filter((r) => r.sourceUrl !== entry.sourceUrl);
+                        saveRecentExploreEntries(next);
+                        return next;
+                      });
+                    }}
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Loaded Source Banner, Selection Toolbar & Items */}
       {!loading && result && (
         <>
@@ -1116,10 +1391,28 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
               <button
                 type="button"
                 className="btn"
+                onClick={() => handleSelectFirstN(10)}
+                disabled={filteredItems.length === 0}
+                title="Select first 10 visible items"
+              >
+                First 10
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={handleInvertSelection}
+                disabled={filteredItems.length === 0}
+                title="Invert visible selection"
+              >
+                Invert
+              </button>
+              <button
+                type="button"
+                className="btn"
                 onClick={handleClearSelection}
                 disabled={selectedKeys.size === 0}
               >
-                Clear Selection
+                Clear
               </button>
               <span className="badge badge-kind">
                 {selectedKeys.size} selected
@@ -1253,6 +1546,21 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
                     {chip.label}
                   </button>
                 ))}
+              </div>
+
+              <div className="explore-filter-sort">
+                <ThemedSelect
+                  value={sortMode}
+                  onChange={(val) => setSortMode(val as ExploreSortMode)}
+                  ariaLabel="Sort loaded items"
+                  options={[
+                    { value: "default", label: "Sort: Original Order" },
+                    { value: "title", label: "Sort: Title (A–Z)" },
+                    { value: "duration_desc", label: "Sort: Longest First" },
+                    { value: "duration_asc", label: "Sort: Shortest First" },
+                    { value: "views_desc", label: "Sort: Most Viewed" },
+                  ]}
+                />
               </div>
             </div>
           )}
@@ -1414,7 +1722,7 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
                         )}
                       </div>
 
-                      {queueItem && (
+                      {queueItem ? (
                         <div className="explore-item-transfer">
                           <div className="explore-item-transfer-head">
                             <span
@@ -1490,6 +1798,17 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
                                 : ""}
                             </span>
                           </div>
+                        </div>
+                      ) : (
+                        <div className="explore-item-quick-actions">
+                          <button
+                            type="button"
+                            className="btn explore-mini-btn"
+                            onClick={() => void handleQueueSingleItem(item)}
+                          >
+                            <Plus size={12} aria-hidden="true" />
+                            <span>Add to Queue</span>
+                          </button>
                         </div>
                       )}
                     </div>
