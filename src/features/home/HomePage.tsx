@@ -4,11 +4,11 @@ import { listen } from "@tauri-apps/api/event";
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   CheckCircle2,
   Clipboard,
   Clock,
   Compass,
-  Cpu,
   Download,
   ExternalLink,
   Film,
@@ -23,8 +23,8 @@ import {
   Pause,
   Play,
   RotateCcw,
+  ScanSearch,
   ShieldCheck,
-  Sparkles,
   Trash2,
   X,
   Zap,
@@ -812,7 +812,7 @@ export function HomePage({
         <div className="home-hero-inner-wrap">
           <div className="home-hero-inner">
             <h1 className="home-hero-title">
-              Download <span className="accent">anything.</span>
+              What do you want to <span className="accent">download?</span>
             </h1>
 
             <form
@@ -911,7 +911,7 @@ export function HomePage({
                   {inspecting && !quickDownloading ? (
                     <Loader2 size={16} className="spin-icon" aria-hidden="true" />
                   ) : (
-                    <Sparkles size={16} aria-hidden="true" />
+                    <ScanSearch size={16} aria-hidden="true" />
                   )}
                   <span>
                     {inspecting && !quickDownloading ? "Analyzing..." : "Analyze"}
@@ -1344,17 +1344,15 @@ export function HomePage({
 
           <div className="home-stat-card">
             <div className="home-stat-icon stat-green" aria-hidden="true">
-              <Cpu size={16} />
+              <BarChart3 size={16} />
             </div>
             <div className="home-stat-copy">
               <strong>
-                {discovery
-                  ? `${
-                      discovery.engines.filter((e) => e.ready).length
-                    } / ${discovery.engines.length}`
-                  : "Checking..."}
+                {recentDownloads.filter((d) => d.mediaKind === "video").length}V ·{" "}
+                {recentDownloads.filter((d) => d.mediaKind === "image").length}I ·{" "}
+                {recentDownloads.filter((d) => d.mediaKind === "audio").length}A
               </strong>
-              <span>Engines Ready</span>
+              <span>Media Breakdown</span>
             </div>
           </div>
         </section>

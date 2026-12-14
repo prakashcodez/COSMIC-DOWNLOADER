@@ -48,44 +48,48 @@
 .explore-platforms-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  padding-top: 12px;
+  gap: 10px;
+  padding-top: 8px;
 }
 
-/* Compact frosted folder cards inside Explore so 2 rows don't dominate the screen */
+/* Squeezed, compact frosted folder cards inside Explore */
 .explore-platforms-grid .glass-folder-card {
-  min-height: 132px;
+  min-height: 112px;
 }
 
 .explore-platforms-grid .glass-folder-front {
-  height: 92px;
-  padding: 26px 14px 13px;
+  height: 78px;
+  padding: 20px 14px 11px;
 }
 
 .explore-platforms-grid .platform-folder-pop-icon {
-  top: -12px;
+  top: -10px;
   right: 8px;
-  width: 64px;
-  height: 64px;
+  width: 54px;
+  height: 54px;
 }
 
 .explore-platforms-grid .platform-folder-png {
-  width: 64px;
-  height: 64px;
+  width: 54px;
+  height: 54px;
 }
 
 .explore-platforms-grid .platform-solid-tile {
-  width: 50px;
-  height: 50px;
-  border-radius: 14px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.explore-platforms-grid .platform-more {
+  grid-column: span 2;
 }
 
 .explore-platforms-grid .glass-folder-copy strong {
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .explore-platforms-grid .glass-folder-copy small {
-  font-size: 11.5px;
+  font-size: 11px;
 }
 
 .explore-filter-bar {

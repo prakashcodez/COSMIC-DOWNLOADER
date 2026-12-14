@@ -11,10 +11,10 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  AudioLines,
   Calendar,
   CheckCircle2,
   ClipboardPaste,
+  Compass,
   Download,
   Eye,
   Film,
@@ -26,8 +26,8 @@ import {
   Loader2,
   RefreshCw,
   RotateCcw,
+  ScanSearch,
   Search,
-  Sparkles,
   User,
   X,
   type LucideIcon,
@@ -184,18 +184,6 @@ const EXPLORE_PLATFORMS: ExplorePlatformMeta[] = [
     cardClass: "plat-reddit",
   },
   {
-    id: "soundcloud",
-    visualId: "soundcloud",
-    name: "SoundCloud",
-    subtitle: "Audio & Playlists",
-    sectionTitle: "SoundCloud Sets, Tracks & Artists",
-    sectionHint: "Paste a SoundCloud artist profile or playlist URL to grab high-quality audio.",
-    placeholder: "Paste a SoundCloud artist or playlist URL...",
-    fallbackIcon: AudioLines,
-    tileBg: "linear-gradient(145deg, #fb923c 0%, #ea580c 55%, #c2410c 100%)",
-    cardClass: "plat-soundcloud",
-  },
-  {
     id: "all",
     visualId: "more",
     name: "More Coming Soon",
@@ -203,7 +191,7 @@ const EXPLORE_PLATFORMS: ExplorePlatformMeta[] = [
     sectionTitle: "Universal Collection & Link Explorer",
     sectionHint: "Paste any supported channel, playlist, profile, board, or gallery URL above.",
     placeholder: "Paste any supported channel, playlist, or gallery URL...",
-    fallbackIcon: Sparkles,
+    fallbackIcon: Compass,
     cardClass: "plat-more",
   },
 ];
@@ -885,7 +873,7 @@ export function ExplorePage({ onNavigate }: ExplorePageProps) {
             {loading ? (
               <Loader2 size={15} className="explore-spin" aria-hidden="true" />
             ) : (
-              <Sparkles size={15} aria-hidden="true" />
+              <ScanSearch size={15} aria-hidden="true" />
             )}
             <span>{loading ? "Exploring..." : "Analyze"}</span>
           </button>
