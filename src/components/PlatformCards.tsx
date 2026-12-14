@@ -1,8 +1,10 @@
-import type { LucideIcon } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { AudioLines, MessageSquare, Video, type LucideIcon } from "lucide-react";
 import youtube3d from "../assets/platforms/youtube-3d.png";
 import instagram3d from "../assets/platforms/instagram-3d.png";
 import x3d from "../assets/platforms/x-3d.png";
 import pinterest3d from "../assets/platforms/pinterest-3d.png";
+import tiktok3d from "../assets/platforms/tiktok-3d.png";
 import ytFolderLight from "../assets/folders/youtube-light.png";
 import ytFolderDark from "../assets/folders/youtube-dark.png";
 import igFolderLight from "../assets/folders/instagram-light.png";
@@ -11,8 +13,6 @@ import xFolderLight from "../assets/folders/x-light.png";
 import xFolderDark from "../assets/folders/x-dark.png";
 import pinFolderLight from "../assets/folders/pinterest-light.png";
 import pinFolderDark from "../assets/folders/pinterest-dark.png";
-import moreFolderLight from "../assets/folders/more-light.png";
-import moreFolderDark from "../assets/folders/more-dark.png";
 import type { ExplorePlatformId } from "../types/mediaCore";
 import "../styles/controls.css";
 
@@ -83,7 +83,6 @@ const FOLDER_PNG_ASSETS: Partial<
   instagram: { light: igFolderLight, dark: igFolderDark },
   x: { light: xFolderLight, dark: xFolderDark },
   pinterest: { light: pinFolderLight, dark: pinFolderDark },
-  more: { light: moreFolderLight, dark: moreFolderDark },
 };
 
 function FolderEmbossedTexture({ id }: { id: PlatformFolderVisualId }) {
@@ -91,8 +90,7 @@ function FolderEmbossedTexture({ id }: { id: PlatformFolderVisualId }) {
     case "tiktok":
       return (
         <g className="folder-emboss-art">
-          <path d="M183 56 V36 C187 40 192 42 197 42" />
-          <circle cx="179" cy="56" r="4.5" />
+          <circle cx="196" cy="134" r="22" />
           <line x1="158" y1="142" x2="178" y2="118" />
           <line x1="176" y1="142" x2="196" y2="118" />
           <line x1="194" y1="142" x2="214" y2="118" />
@@ -101,8 +99,6 @@ function FolderEmbossedTexture({ id }: { id: PlatformFolderVisualId }) {
     case "reddit":
       return (
         <g className="folder-emboss-art">
-          <rect x="171" y="35" width="26" height="20" rx="5" />
-          <path d="M178 55 L174 61 L185 55" />
           <circle cx="196" cy="134" r="22" />
           <circle cx="196" cy="134" r="38" />
         </g>
@@ -110,8 +106,6 @@ function FolderEmbossedTexture({ id }: { id: PlatformFolderVisualId }) {
     case "vimeo":
       return (
         <g className="folder-emboss-art">
-          <rect x="169" y="36" width="24" height="18" rx="4" />
-          <path d="M193 42 L201 38 V52 L193 48" />
           <path d="M132 144 Q166 122 220 128" />
           <path d="M160 144 Q188 132 220 137" />
         </g>
@@ -119,10 +113,6 @@ function FolderEmbossedTexture({ id }: { id: PlatformFolderVisualId }) {
     case "soundcloud":
       return (
         <g className="folder-emboss-art">
-          <line x1="172" y1="53" x2="172" y2="45" />
-          <line x1="179" y1="53" x2="179" y2="39" />
-          <line x1="186" y1="53" x2="186" y2="35" />
-          <line x1="193" y1="53" x2="193" y2="42" />
           <circle cx="198" cy="138" r="26" />
           <circle cx="198" cy="138" r="44" />
         </g>
@@ -188,19 +178,152 @@ export function FolderBackdropSvg({
   );
 }
 
-export function MorePlatforms3dGlyph() {
-  return (
-    <svg viewBox="0 0 64 64" className="platform-more-3d-svg" aria-hidden="true">
-      <rect x="8" y="12" width="21" height="21" rx="6.5" fill="#1d4ed8" />
-      <rect x="35" y="12" width="21" height="21" rx="6.5" fill="#1d4ed8" />
-      <rect x="8" y="39" width="21" height="21" rx="6.5" fill="#1d4ed8" />
-      <rect x="35" y="39" width="21" height="21" rx="6.5" fill="#1d4ed8" />
+/* ---------- 21st.dev-inspired Compact Glassmorphic Folder for More Platforms ---------- */
 
-      <rect x="8" y="8" width="21" height="21" rx="6.5" fill="#3b82f6" />
-      <rect x="35" y="8" width="21" height="21" rx="6.5" fill="#4f8ef7" />
-      <rect x="8" y="35" width="21" height="21" rx="6.5" fill="#4f8ef7" />
-      <rect x="35" y="35" width="21" height="21" rx="6.5" fill="#2563eb" />
-    </svg>
+const glassPathL = (w: number, h: number, r: number, d: number, tw: number, s: number) =>
+  `M0 ${r}A${r} ${r} 0 0 1 ${r} 0L${tw} 0C${tw + s * 0.55} 0 ${tw + s * 0.45} ${d} ${tw + s} ${d}L${w - r} ${d}A${r} ${r} 0 0 1 ${w} ${d + r}L${w} ${h - r}A${r} ${r} 0 0 1 ${w - r} ${h}L${r} ${h}A${r} ${r} 0 0 1 0 ${h - r}Z`;
+
+const glassPathR = (w: number, h: number, r: number, d: number, tw: number, s: number) => {
+  const x = w - tw;
+  return `M0 ${d + r}A${r} ${r} 0 0 1 ${r} ${d}L${x - s} ${d}C${x - s * 0.45} ${d} ${x - s * 0.55} 0 ${x} 0L${w - r} 0A${r} ${r} 0 0 1 ${w} ${r}L${w} ${h - r}A${r} ${r} 0 0 1 ${w - r} ${h}L${r} ${h}A${r} ${r} 0 0 1 0 ${h - r}Z`;
+};
+
+function useGlassFolderShape(
+  ref: React.RefObject<HTMLDivElement | null>,
+  make: (w: number, h: number) => string
+) {
+  const [d, setD] = useState("");
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      if (el.offsetWidth > 0 && el.offsetHeight > 0) {
+        setD(make(el.offsetWidth, el.offsetHeight));
+      }
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return d;
+}
+
+const GLASS_FANNED_ICONS: Array<{
+  label: string;
+  pngSrc?: string;
+  bg?: string;
+  Icon?: LucideIcon;
+}> = [
+  { label: "TikTok", pngSrc: tiktok3d },
+  { label: "Reddit", bg: "linear-gradient(135deg, #fb923c, #ea580c)", Icon: MessageSquare },
+  { label: "Vimeo", bg: "linear-gradient(135deg, #38bdf8, #0284c7)", Icon: Video },
+  { label: "SoundCloud", bg: "linear-gradient(135deg, #f59e0b, #d97706)", Icon: AudioLines },
+];
+
+export function MorePlatformsGlassCard({
+  onClick,
+  title,
+}: {
+  onClick: () => void;
+  title?: string;
+}) {
+  const gid = useId().replace(/:/g, "");
+  const frontRef = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState(false);
+
+  const frontD = useGlassFolderShape(frontRef, (w, h) =>
+    glassPathL(w, h, 16, 15, Math.round(w * 0.42), 26)
+  );
+  const backD = useGlassFolderShape(backRef, (w, h) =>
+    glassPathR(w, h, 16, 15, Math.round(w * 0.4), 26)
+  );
+
+  const n = GLASS_FANNED_ICONS.length;
+  const rs = 22 / (n - 1);
+  const spread = hover ? 30 : 23;
+
+  return (
+    <button
+      type="button"
+      className={`glass-folder-card ${hover ? "is-open" : ""}`}
+      onClick={onClick}
+      onPointerEnter={(e) => e.pointerType === "mouse" && setHover(true)}
+      onPointerLeave={() => setHover(false)}
+      title={title}
+    >
+      {/* Subtle Cosmic Blue radial glow behind folder */}
+      <div className="glass-folder-glow" aria-hidden="true" />
+
+      {/* Back glass plate with right-aligned tab */}
+      <div
+        ref={backRef}
+        className="glass-folder-back"
+        style={{ clipPath: backD ? `path('${backD}')` : undefined }}
+        aria-hidden="true"
+      >
+        <svg className="glass-folder-stroke-svg" aria-hidden="true">
+          <path d={backD} className="glass-folder-back-stroke" />
+        </svg>
+      </div>
+
+      {/* Fanned platform mini-tiles tucked behind frosted front glass */}
+      <div className="glass-folder-fan" aria-hidden="true">
+        {GLASS_FANNED_ICONS.map((item, i) => {
+          const k = i - (n - 1) / 2;
+          const y = k * k * 3.5 - (hover ? 8 : 0);
+          const rot = k * rs * (hover ? 1.15 : 0.95);
+          const ItemIcon = item.Icon;
+          return (
+            <div
+              key={item.label}
+              className="glass-fan-tile"
+              style={{
+                transform: `translate3d(${k * spread}px, ${y}px, 0) rotate(${rot}deg)`,
+                transitionDelay: `${i * 28}ms`,
+                background: item.pngSrc ? "transparent" : item.bg,
+              }}
+            >
+              {item.pngSrc ? (
+                <img src={item.pngSrc} alt="" draggable={false} />
+              ) : ItemIcon ? (
+                <ItemIcon size={22} strokeWidth={2.3} color="#ffffff" />
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Frosted glass front pocket (no bottom pill bar) */}
+      <div
+        ref={frontRef}
+        className="glass-folder-front"
+        style={{ clipPath: frontD ? `path('${frontD}')` : undefined }}
+      >
+        <svg className="glass-folder-stroke-svg" aria-hidden="true">
+          <defs>
+            <linearGradient id={`glass-edge-${gid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" className="glass-edge-top" />
+              <stop offset="0.4" className="glass-edge-mid" />
+              <stop offset="1" className="glass-edge-bot" />
+            </linearGradient>
+          </defs>
+          <path
+            d={frontD}
+            fill="none"
+            stroke={`url(#glass-edge-${gid})`}
+            strokeWidth="1.6"
+          />
+        </svg>
+
+        <div className="glass-folder-copy">
+          <strong>More Platforms</strong>
+          <small>1000+ supported sites</small>
+        </div>
+      </div>
+    </button>
   );
 }
 
@@ -227,6 +350,10 @@ export function FolderPlatformCard({
   onClick,
   title,
 }: FolderPlatformCardProps) {
+  if (visualId === "more") {
+    return <MorePlatformsGlassCard onClick={onClick} title={title} />;
+  }
+
   return (
     <button
       type="button"
@@ -238,23 +365,19 @@ export function FolderPlatformCard({
     >
       <FolderBackdropSvg id={visualId} clipPrefix={clipPrefix} />
 
-      <div className="platform-folder-content">
-        <div className="platform-folder-icon" aria-hidden="true">
-          {iconPngSrc ? (
-            <img src={iconPngSrc} alt="" className="platform-folder-png" />
-          ) : FallbackIcon ? (
-            <div className="platform-solid-tile">
-              <FallbackIcon size={28} strokeWidth={2.2} />
-            </div>
-          ) : (
-            <MorePlatforms3dGlyph />
-          )}
-        </div>
+      <div className="platform-folder-pop-icon" aria-hidden="true">
+        {iconPngSrc ? (
+          <img src={iconPngSrc} alt="" className="platform-folder-png" />
+        ) : FallbackIcon ? (
+          <div className="platform-solid-tile">
+            <FallbackIcon size={32} strokeWidth={2.2} />
+          </div>
+        ) : null}
+      </div>
 
-        <div className="platform-folder-copy">
-          <strong>{name}</strong>
-          <small>{subtitle}</small>
-        </div>
+      <div className="platform-folder-copy">
+        <strong>{name}</strong>
+        <small>{subtitle}</small>
       </div>
     </button>
   );
